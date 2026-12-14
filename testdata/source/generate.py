@@ -39,6 +39,7 @@ def meta_ok(prefix_entries):
 
 def metadata(overrides=None):
     resp = {}
+    resp["GET /rest/api/3/myself"] = ok({"timeZone": "UTC"})
     resp["GET /rest/api/3/project/search?maxResults=100&startAt=0"] = ok({"startAt": 0, "maxResults": 100, "total": 2, "isLast": True, "values": [
         {"id": "10000", "key": "ESHU", "name": "Eshu Platform", "self": BASE + "/rest/api/3/project/10000?token=x", "projectTypeKey": "software",
          "style": "next-gen", "archived": False, "deleted": False, "projectCategory": {"id": "10100", "name": "Platform"},
@@ -103,18 +104,24 @@ def basic():
         {"id": "str-id", "object": {"url": "https://user:pw@example.invalid/x?api_key=1"}}])
     resp["GET /rest/api/3/issue/ESHU-2/remotelink"] = ok([])
     resp["GET /rest/api/3/issue/ESHU-3/remotelink"] = ok([])
-    resp["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=10001"] = ok({"detail": [
+    resp["GET /rest/dev-status/latest/issue/summary?issueId=10001"] = ok({"summary": {
+        "pullrequest": {"byInstanceType": {"GitHub": {"count": 1}}},
+        "repository": {"byInstanceType": {"GitHub": {"count": 1}}},
+    }})
+    resp["GET /rest/dev-status/latest/issue/detail?applicationType=GitHub&dataType=pullrequest&issueId=10001"] = ok({"detail": [
         {"_instance": {"name": "GitHub", "type": "GitHub"},
          "pullRequests": [{"id": "#42", "name": "Fix deploy rollout", "url": "https://github.com/Eshu-HQ/Eshu/pull/42?token=devleak#diff", "status": "OPEN",
                            "repositoryUrl": "https://github.com/Eshu-HQ/Eshu", "source": {"branch": "fix/deploy-rollout"}}]}]})
-    resp["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=10001"] = ok({"detail": [
+    resp["GET /rest/dev-status/latest/issue/detail?applicationType=GitHub&dataType=repository&issueId=10001"] = ok({"detail": [
         {"_instance": {"name": "GitHub", "type": "GitHub"},
          "repositories": [{"name": "Eshu", "url": "https://github.com/Eshu-HQ/Eshu",
                            "commits": [{"id": "0123456789abcdef0123456789abcdef01234567", "displayId": "0123456",
                                         "url": "https://github.com/Eshu-HQ/Eshu/commit/0123456789abcdef0123456789abcdef01234567?token=devleak"}]}]}]})
     for iid in ("10002", "10003"):
-        for dt in ("pullrequest", "repository"):
-            resp["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=%s&issueId=%s" % (dt, iid)] = ok({"detail": []})
+        resp["GET /rest/dev-status/latest/issue/summary?issueId=%s" % iid] = ok({"summary": {
+            "pullrequest": {"byInstanceType": {}},
+            "repository": {"byInstanceType": {}},
+        }})
     return {"name": "basic", "now": NOW, "env": ENV, "config": dict(CFG), "responses": resp}
 
 def degraded():
@@ -132,6 +139,7 @@ def paged():
     cfg.update({"issue_limit": 2, "changelog_limit": 2, "remote_link_limit": 1, "metadata_limit": 1})
     # metadata_limit=1 changes the queries
     resp = {}
+    resp["GET /rest/api/3/myself"] = ok({"timeZone": "UTC"})
     resp["GET /rest/api/3/project/search?maxResults=1&startAt=0"] = ok({"startAt": 0, "maxResults": 1, "total": 2, "isLast": False, "values": [
         {"id": "10000", "key": "ESHU", "name": "Eshu Platform", "projectTypeKey": "software"}]})
     resp["GET /rest/api/3/issuetype/project?projectId=10000"] = ok([{"id": "10002", "name": "Task"}, {"id": "10003", "name": "Bug"}])
@@ -151,8 +159,7 @@ def paged():
         {"id": 8002, "application": {"name": "GitHub", "type": "com.github"}, "object": {"url": "https://github.com/a/b/pull/2"}}])
     resp["GET /rest/api/3/issue/ESHU-2/remotelink"] = ok([])
     for iid in ("10001", "10002"):
-        for dt in ("pullrequest", "repository"):
-            resp["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=%s&issueId=%s" % (dt, iid)] = ok({"detail": []})
+        resp["GET /rest/dev-status/latest/issue/summary?issueId=%s" % iid] = ok({"summary": {}})
     return {"name": "paged", "now": NOW, "env": ENV, "config": cfg, "responses": resp}
 
 def failure(name, search_resp_entry=None, overrides=None):

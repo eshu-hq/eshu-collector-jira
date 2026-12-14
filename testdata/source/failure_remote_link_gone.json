@@ -258,6 +258,12 @@
       "body": [],
       "status": 200
     },
+    "GET /rest/api/3/myself": {
+      "body": {
+        "timeZone": "UTC"
+      },
+      "status": 200
+    },
     "GET /rest/api/3/project/search?maxResults=100&startAt=0": {
       "body": {
         "isLast": true,
@@ -390,7 +396,7 @@
       },
       "status": 200
     },
-    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=10001": {
+    "GET /rest/dev-status/latest/issue/detail?applicationType=GitHub&dataType=pullrequest&issueId=10001": {
       "body": {
         "detail": [
           {
@@ -415,19 +421,7 @@
       },
       "status": 200
     },
-    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=10002": {
-      "body": {
-        "detail": []
-      },
-      "status": 200
-    },
-    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=10003": {
-      "body": {
-        "detail": []
-      },
-      "status": 200
-    },
-    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=10001": {
+    "GET /rest/dev-status/latest/issue/detail?applicationType=GitHub&dataType=repository&issueId=10001": {
       "body": {
         "detail": [
           {
@@ -453,15 +447,50 @@
       },
       "status": 200
     },
-    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=10002": {
+    "GET /rest/dev-status/latest/issue/summary?issueId=10001": {
       "body": {
-        "detail": []
+        "summary": {
+          "pullrequest": {
+            "byInstanceType": {
+              "GitHub": {
+                "count": 1
+              }
+            }
+          },
+          "repository": {
+            "byInstanceType": {
+              "GitHub": {
+                "count": 1
+              }
+            }
+          }
+        }
       },
       "status": 200
     },
-    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=10003": {
+    "GET /rest/dev-status/latest/issue/summary?issueId=10002": {
       "body": {
-        "detail": []
+        "summary": {
+          "pullrequest": {
+            "byInstanceType": {}
+          },
+          "repository": {
+            "byInstanceType": {}
+          }
+        }
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/summary?issueId=10003": {
+      "body": {
+        "summary": {
+          "pullrequest": {
+            "byInstanceType": {}
+          },
+          "repository": {
+            "byInstanceType": {}
+          }
+        }
       },
       "status": 200
     },

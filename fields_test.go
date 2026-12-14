@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -121,19 +122,188 @@ func TestSearchAndRecordEmitAllRicherJiraFields(t *testing.T) {
 	}
 }
 
-func TestBoundedJQLFormatsNonUTCTimezonesAsUTCWithOffset(t *testing.T) {
+func TestBoundedJQLNeverEmitsTimezoneOffset(t *testing.T) {
 	t.Parallel()
 
+	offsetPattern := regexp.MustCompile(`([+-]\d{2}:?\d{2}|\d{2}:\d{2}Z)`)
 	edt := time.FixedZone("EDT", -4*3600)
 	ist := time.FixedZone("IST", 5*3600+30*60)
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatalf("LoadLocation(America/New_York) error = %v", err)
+	}
+	tokyo, err := time.LoadLocation("Asia/Tokyo")
+	if err != nil {
+		t.Fatalf("LoadLocation(Asia/Tokyo) error = %v", err)
+	}
 	window := CollectionWindow{
 		Since: time.Date(2026, 9, 29, 8, 5, 0, 0, edt),   // 12:05 UTC
 		Until: time.Date(2026, 10, 1, 17, 30, 0, 0, ist), // 12:00 UTC
 	}
-	got := boundedJQL("project = OPS", window)
-	want := `(project = OPS) AND updated >= "2026-09-29 12:05+0000" AND updated <= "2026-10-01 12:00+0000" ORDER BY updated ASC`
-	if got != want {
-		t.Fatalf("boundedJQL() = %q, want %q", got, want)
+
+	cases := []struct {
+		name string
+		loc  *time.Location
+		want string
+	}{
+		{"utc default", nil, `(project = OPS) AND updated >= "2026-09-29 12:05" AND updated <= "2026-10-01 12:00" ORDER BY updated ASC`},
+		{"new york", ny, `(project = OPS) AND updated >= "2026-09-29 08:05" AND updated <= "2026-10-01 08:00" ORDER BY updated ASC`},
+		{"tokyo", tokyo, `(project = OPS) AND updated >= "2026-09-29 21:05" AND updated <= "2026-10-01 21:00" ORDER BY updated ASC`},
+	}
+	for _, tc := range cases {
+		got := boundedJQLInLocation("project = OPS", window, tc.loc)
+		if offsetPattern.MatchString(got) {
+			t.Fatalf("%s: JQL must never contain a timezone offset (+0000/-0700/Z), got %q", tc.name, got)
+		}
+		if got != tc.want {
+			t.Fatalf("%s: boundedJQLInLocation() = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	if got := boundedJQL("project = OPS", window); offsetPattern.MatchString(got) || got != cases[0].want {
+		t.Fatalf("boundedJQL() = %q, want %q without timezone offset", got, cases[0].want)
+	}
+}
+
+func TestMyselfTimezoneFormatsJQLAndFallsBackWithClientFilter(t *testing.T) {
+	t.Parallel()
+
+	window := CollectionWindow{
+		Since: time.Date(2026, 9, 30, 10, 0, 0, 0, time.UTC),
+		Until: time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC),
+	}
+
+	t.Run("myself timezone formats JQL in user location", func(t *testing.T) {
+		t.Parallel()
+		var gotJQL string
+		stub := newJiraStub(t, func(w http.ResponseWriter, r stubRequest) {
+			switch r.Path {
+			case jiraMyselfEndpoint:
+				writeJSON(w, 200, `{"timeZone":"America/New_York"}`)
+			case jiraSearchEndpoint:
+				var req searchRequest
+				_ = json.Unmarshal([]byte(r.Body), &req)
+				gotJQL = req.JQL
+				writeJSON(w, 200, `{"isLast":true,"issues":[]}`)
+			default:
+				writeJSON(w, 200, `{"values":[],"isLast":true}`)
+			}
+		})
+		client := newTestClient(t, stub.URL, "")
+		if _, err := client.CollectWorkItemEvidence(t.Context(), TargetConfig{JQL: "project = OPS"}, window); err != nil {
+			t.Fatalf("CollectWorkItemEvidence() error = %v", err)
+		}
+		// 10:00 UTC and 12:00 UTC on 2026-09-30 are 06:00 and 08:00 EDT (America/New_York).
+		wantClause := `updated >= "2026-09-30 06:00" AND updated <= "2026-09-30 08:00"`
+		if !strings.Contains(gotJQL, wantClause) {
+			t.Fatalf("JQL = %q, want clause %q", gotJQL, wantClause)
+		}
+	})
+
+	t.Run("myself unavailable buffers UTC JQL and filters client-side", func(t *testing.T) {
+		t.Parallel()
+		var gotJQL string
+		stub := newJiraStub(t, func(w http.ResponseWriter, r stubRequest) {
+			switch {
+			case r.Path == jiraMyselfEndpoint:
+				writeJSON(w, 403, `{"errorMessages":["forbidden"]}`)
+			case r.Path == jiraSearchEndpoint:
+				var req searchRequest
+				_ = json.Unmarshal([]byte(r.Body), &req)
+				gotJQL = req.JQL
+				writeJSON(w, 200, `{"isLast":true,"issues":[
+					{"id":"1","key":"OPS-1","fields":{"updated":"2026-09-30T09:59:59.000+0000"}},
+					{"id":"2","key":"OPS-2","fields":{"updated":"2026-09-30T10:00:00.000+0000"}},
+					{"id":"3","key":"OPS-3","fields":{"updated":"2026-09-30T11:30:00.000+0000"}},
+					{"id":"4","key":"OPS-4","fields":{"updated":"2026-09-30T12:00:00.000+0000"}},
+					{"id":"5","key":"OPS-5","fields":{"updated":"2026-09-30T13:00:00.000+0000"}}
+				]}`)
+			case strings.HasSuffix(r.Path, "/changelog"):
+				writeJSON(w, 200, `{"values":[]}`)
+			case strings.HasSuffix(r.Path, "/remotelink"):
+				writeJSON(w, 200, `[]`)
+			case r.Path == jiraDevStatusSummaryEndpoint:
+				writeJSON(w, 200, `{"summary":{}}`)
+			default:
+				writeJSON(w, 200, `{"values":[],"isLast":true}`)
+			}
+		})
+		client := newTestClient(t, stub.URL, "")
+		res, err := client.CollectWorkItemEvidence(t.Context(), TargetConfig{JQL: "project = OPS"}, window)
+		if err != nil {
+			t.Fatalf("CollectWorkItemEvidence() error = %v", err)
+		}
+		// Buffered by +/-15h around [10:00, 12:00] UTC => [2026-09-29 19:00, 2026-10-01 03:00].
+		wantClause := `updated >= "2026-09-29 19:00" AND updated <= "2026-10-01 03:00"`
+		if !strings.Contains(gotJQL, wantClause) {
+			t.Fatalf("buffered JQL = %q, want %q", gotJQL, wantClause)
+		}
+		// Client-side [Since, Until) keeps OPS-2 (==Since) and OPS-3, drops OPS-1 (<Since), OPS-4 (==Until), OPS-5 (>Until).
+		var gotKeys []string
+		for _, issue := range res.Issues {
+			gotKeys = append(gotKeys, issue.Key)
+		}
+		if !reflect.DeepEqual(gotKeys, []string{"OPS-2", "OPS-3"}) {
+			t.Fatalf("filtered issue keys = %v, want [OPS-2 OPS-3]", gotKeys)
+		}
+	})
+}
+
+func TestDynamicSprintAndEpicLinkFieldDiscovery(t *testing.T) {
+	t.Parallel()
+
+	var order []string
+	var requestedFields []string
+	stub := newJiraStub(t, func(w http.ResponseWriter, r stubRequest) {
+		switch {
+		case r.Path == jiraFieldsEndpoint:
+			order = append(order, "fields")
+			writeJSON(w, 200, `{"isLast":true,"startAt":0,"maxResults":100,"total":2,"values":[
+				{"id":"customfield_10500","name":"Sprint","schema":{"type":"array","custom":"com.pyxis.greenhopper.jira:gh-sprint","customId":10500}},
+				{"id":"customfield_10501","name":"Epic Link","schema":{"type":"any","custom":"com.pyxis.greenhopper.jira:gh-epic-link","customId":10501}}
+			]}`)
+		case r.Path == jiraMyselfEndpoint:
+			writeJSON(w, 200, `{"timeZone":"UTC"}`)
+		case r.Path == jiraSearchEndpoint:
+			order = append(order, "search")
+			var req searchRequest
+			_ = json.Unmarshal([]byte(r.Body), &req)
+			requestedFields = req.Fields
+			writeJSON(w, 200, `{"isLast":true,"issues":[{
+				"id":"30001","key":"DYN-1",
+				"fields":{
+					"summary":"Dynamic custom fields",
+					"customfield_10501":"DYN-EPIC-9",
+					"customfield_10500":[{"id":99,"name":"Dynamic Sprint 99","state":"ACTIVE"}]
+				}
+			}]}`)
+		case strings.HasSuffix(r.Path, "/changelog"):
+			writeJSON(w, 200, `{"values":[]}`)
+		case strings.HasSuffix(r.Path, "/remotelink"):
+			writeJSON(w, 200, `[]`)
+		case r.Path == jiraDevStatusSummaryEndpoint:
+			writeJSON(w, 200, `{"summary":{}}`)
+		default:
+			writeJSON(w, 200, `{"values":[],"isLast":true}`)
+		}
+	})
+
+	client := newTestClient(t, stub.URL, "")
+	res, err := client.CollectWorkItemEvidence(t.Context(), TargetConfig{JQL: "project = DYN"}, testWindow())
+	if err != nil {
+		t.Fatalf("CollectWorkItemEvidence() error = %v", err)
+	}
+	if !reflect.DeepEqual(order, []string{"fields", "search"}) {
+		t.Fatalf("endpoint order = %v, want [fields search]", order)
+	}
+	joined := strings.Join(requestedFields, ",")
+	for _, wantID := range []string{"customfield_10500", "customfield_10501", "customfield_10014", "customfield_10020"} {
+		if !strings.Contains(joined, wantID) {
+			t.Fatalf("searchRequest.Fields = %v, missing %s", requestedFields, wantID)
+		}
+	}
+	if len(res.Issues) != 1 || res.Issues[0].EpicKey != "DYN-EPIC-9" ||
+		res.Issues[0].SprintName != "Dynamic Sprint 99" || res.Issues[0].SprintState != "active" {
+		t.Fatalf("decoded dynamic issue = %+v", res.Issues)
 	}
 }
 

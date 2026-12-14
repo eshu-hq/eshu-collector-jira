@@ -99,7 +99,14 @@ func TestRedactionCanaryOmitsPersonalEmailsAndStripsURLCredentials(t *testing.T)
 				}
 			}]`),
 		}
-		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=99001"] = replayResult{
+		s.Responses["GET /rest/dev-status/latest/issue/summary?issueId=99001"] = replayResult{
+			Status: 200,
+			Body: json.RawMessage(`{"summary":{
+				"pullrequest":{"byInstanceType":{"GitHub":{"count":1}}},
+				"repository":{"byInstanceType":{"GitHub":{"count":1}}}
+			}}`),
+		}
+		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=GitHub&dataType=pullrequest&issueId=99001"] = replayResult{
 			Status: 200,
 			Body: json.RawMessage(`{"detail":[{
 				"_instance": {"name": "GitHub", "type": "GitHub"},
@@ -113,7 +120,7 @@ func TestRedactionCanaryOmitsPersonalEmailsAndStripsURLCredentials(t *testing.T)
 				}]
 			}]}`),
 		}
-		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=99001"] = replayResult{
+		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=GitHub&dataType=repository&issueId=99001"] = replayResult{
 			Status: 200,
 			Body: json.RawMessage(`{"detail":[{
 				"_instance": {"name": "GitHub", "type": "GitHub"},
@@ -201,8 +208,8 @@ func TestRedactionCanaryOmitsPersonalEmailsAndStripsURLCredentials(t *testing.T)
 			switch fact.Payload["link_source"] {
 			case "remote_link":
 				sawRemoteLink = true
-				if fact.Payload["url"] != "https://github.com/eshu-hq/eshu/pull/99?keep=1" ||
-					fact.Payload["sanitized_url"] != "https://github.com/eshu-hq/eshu/pull/99?keep=1" ||
+				if fact.Payload["url"] != "https://github.com/eshu-hq/eshu/pull/99" ||
+					fact.Payload["sanitized_url"] != "https://github.com/eshu-hq/eshu/pull/99" ||
 					fact.Payload["title"] != "Harden webhook signature check" {
 					t.Errorf("remote_link payload = %+v", fact.Payload)
 				}
@@ -254,5 +261,165 @@ func TestAllScenarioFactsPassValidateShareSafeKeys(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRedactionCanaryScrubsEmailsFromAllFreeTextFields injects a canary email
+// into every emitted free-text field (summary, target_summary, labels,
+// remote-link title, PR title, branch_name, and summary changelog from/to)
+// and proves zero occurrences survive into the serialized facts or logs.
+func TestRedactionCanaryScrubsEmailsFromAllFreeTextFields(t *testing.T) {
+	t.Parallel()
+
+	const canary = "canary.person@example.com"
+
+	result, _, logs := runScenario(t, "basic", func(s *replayScenario, _ *Request) {
+		s.Responses["POST /rest/api/3/search/jql#"] = replayResult{
+			Status: 200,
+			Body: json.RawMessage(`{
+				"isLast": true,
+				"issues": [{
+					"id": "99100",
+					"key": "SEC-9",
+					"self": "https://jira.fixture.invalid/rest/api/3/issue/99100",
+					"fields": {
+						"summary": "Rotate creds with ` + canary + ` ASAP",
+						"created": "2026-09-01T10:00:00.000+0000",
+						"updated": "2026-09-30T11:30:00.000+0000",
+						"issuetype": {"id": "10002", "name": "Task"},
+						"status": {"id": "3", "name": "In Progress"},
+						"project": {"id": "10000", "key": "SEC", "name": "Security (` + canary + `)"},
+						"labels": ["owner:` + canary + `", "security"],
+						"issuelinks": [{
+							"id": "501",
+							"type": {"name": "Blocks", "outward": "blocks"},
+							"outwardIssue": {
+								"id": "99101",
+								"key": "SEC-10",
+								"fields": {"summary": "Blocked for ` + canary + `"}
+							}
+						}]
+					}
+				}]
+			}`),
+		}
+		s.Responses["GET /rest/api/3/issue/SEC-9/changelog?maxResults=50&startAt=0"] = replayResult{
+			Status: 200,
+			Body: json.RawMessage(`{
+				"startAt": 0, "maxResults": 50, "total": 1, "isLast": true,
+				"values": [{
+					"id": "8101",
+					"created": "2026-09-20T09:00:00.000+0000",
+					"items": [{
+						"field": "summary",
+						"fromString": "Old title ` + canary + `",
+						"toString": "New title ` + canary + `"
+					}]
+				}]
+			}`),
+		}
+		s.Responses["GET /rest/api/3/issue/SEC-9/remotelink"] = replayResult{
+			Status: 200,
+			Body: json.RawMessage(`[{
+				"id": 9201,
+				"application": {"name": "GitHub", "type": "com.github"},
+				"relationship": "mentioned in",
+				"object": {
+					"title": "Remote PR for ` + canary + `",
+					"url": "https://github.com/eshu-hq/eshu/pull/77"
+				}
+			}]`),
+		}
+		s.Responses["GET /rest/dev-status/latest/issue/summary?issueId=99100"] = replayResult{
+			Status: 200,
+			Body: json.RawMessage(`{"summary":{
+				"pullrequest":{"byInstanceType":{"GitHub":{"count":1}}},
+				"branch":{"byInstanceType":{"GitHub":{"count":1}}},
+				"repository":{"byInstanceType":{}}
+			}}`),
+		}
+		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=GitHub&dataType=pullrequest&issueId=99100"] = replayResult{
+			Status: 200,
+			Body: json.RawMessage(`{"detail":[{
+				"_instance": {"name": "GitHub", "type": "GitHub"},
+				"pullRequests": [{
+					"id": "#77",
+					"name": "Fix login for ` + canary + `",
+					"url": "https://github.com/eshu-hq/eshu/pull/77",
+					"repositoryUrl": "https://github.com/eshu-hq/eshu",
+					"source": {"branch": "fix/` + canary + `-login"}
+				}],
+				"branches": [{
+					"name": "feat/` + canary + `/branch",
+					"repository": {"name": "eshu", "url": "https://github.com/eshu-hq/eshu"}
+				}]
+			}]}`),
+		}
+	})
+
+	if result.State != sdk.ResultComplete {
+		t.Fatalf("State = %q (%+v), want complete", result.State, result.Statuses)
+	}
+	mustValidate(t, result)
+	mustConform(t, result)
+
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := string(encoded)
+	if strings.Contains(wire, canary) {
+		t.Fatalf("serialized facts leaked canary email %q:\n%s", canary, wire)
+	}
+	if strings.Contains(logs, canary) {
+		t.Fatalf("diagnostic logs leaked canary email %q: %s", canary, logs)
+	}
+
+	// Confirm every target field was emitted AND scrubbed to [redacted-email].
+	var sawSummary, sawTargetSummary, sawLabel, sawChangelog, sawRemoteTitle, sawPRTitle, sawPRBranch, sawStandaloneBranch bool
+	for _, fact := range result.Facts {
+		switch fact.Kind {
+		case FactKindRecord:
+			if fact.Payload["summary"] == "Rotate creds with "+redactedEmailPlaceholder+" ASAP" {
+				sawSummary = true
+			}
+			if labels, ok := fact.Payload["labels"].([]string); ok {
+				for _, l := range labels {
+					if l == "owner:"+redactedEmailPlaceholder {
+						sawLabel = true
+					}
+				}
+			}
+			rawLinks, _ := json.Marshal(fact.Payload["issue_links"])
+			if strings.Contains(string(rawLinks), "Blocked for "+redactedEmailPlaceholder) {
+				sawTargetSummary = true
+			}
+		case FactKindTransition:
+			if fact.Payload["field"] == "summary" &&
+				fact.Payload["from"] == "Old title "+redactedEmailPlaceholder &&
+				fact.Payload["to"] == "New title "+redactedEmailPlaceholder {
+				sawChangelog = true
+			}
+		case FactKindExternalLink:
+			switch {
+			case fact.Payload["link_source"] == "remote_link" && fact.Payload["title"] == "Remote PR for "+redactedEmailPlaceholder:
+				sawRemoteTitle = true
+			case fact.Payload["link_source"] == "dev_status" && fact.Payload["relationship"] == "pull_request":
+				if fact.Payload["title"] == "Fix login for "+redactedEmailPlaceholder {
+					sawPRTitle = true
+				}
+				if fact.Payload["branch_name"] == "fix/"+redactedEmailPlaceholder+"-login" {
+					sawPRBranch = true
+				}
+			case fact.Payload["link_source"] == "dev_status" && fact.Payload["relationship"] == "branch":
+				if fact.Payload["branch_name"] == "feat/"+redactedEmailPlaceholder+"/branch" {
+					sawStandaloneBranch = true
+				}
+			}
+		}
+	}
+	if !sawSummary || !sawTargetSummary || !sawLabel || !sawChangelog || !sawRemoteTitle || !sawPRTitle || !sawPRBranch || !sawStandaloneBranch {
+		t.Fatalf("missing scrubbed field assertions: summary=%v targetSummary=%v label=%v changelog=%v remoteTitle=%v prTitle=%v prBranch=%v branch=%v",
+			sawSummary, sawTargetSummary, sawLabel, sawChangelog, sawRemoteTitle, sawPRTitle, sawPRBranch, sawStandaloneBranch)
 	}
 }

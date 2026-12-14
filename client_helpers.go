@@ -10,36 +10,12 @@ import (
 	"strings"
 )
 
-func jiraSearchFields() []string {
-	return []string{
-		"summary",
-		"created",
-		"updated",
-		"resolutiondate",
-		"issuetype",
-		"status",
-		"project",
-		"assignee",
-		"reporter",
-		"priority",
-		"resolution",
-		"labels",
-		"components",
-		"fixVersions",
-		"parent",
-		"subtasks",
-		"issuelinks",
-		"sprint",
-		"customfield_10020",
-	}
-}
-
 func changelogValues(item changelogItem) (string, string, bool) {
 	field := strings.ToLower(strings.TrimSpace(firstNonBlank(item.FieldID, item.Field)))
 	if redactedChangelogField(field) {
 		return "", "", true
 	}
-	return firstNonBlank(item.From, item.FromID), firstNonBlank(item.To, item.ToID), false
+	return scrubEmails(firstNonBlank(item.From, item.FromID)), scrubEmails(firstNonBlank(item.To, item.ToID)), false
 }
 
 func redactedChangelogField(field string) bool {
@@ -109,7 +85,7 @@ func extractReferenceKeys(refs []Reference) []string {
 	return out
 }
 
-func extractParentAndEpic(fields issueFields) (string, string) {
+func extractParentAndEpic(fields issueFields, epicFieldIDs []string) (string, string) {
 	parentKey := ""
 	epicKey := ""
 	if fields.Parent != nil {
@@ -122,9 +98,36 @@ func extractParentAndEpic(fields issueFields) (string, string) {
 		epicKey = strings.TrimSpace(fields.Epic.Key)
 	}
 	if epicKey == "" {
-		epicKey = strings.TrimSpace(fields.EpicLink)
+		for _, fieldID := range appendUniqueStrings(epicFieldIDs, defaultClassicEpicField) {
+			if key := extractEpicKeyFromRaw(fields.Raw[fieldID]); key != "" {
+				epicKey = key
+				break
+			}
+		}
 	}
 	return parentKey, epicKey
+}
+
+func extractEpicKeyFromRaw(raw json.RawMessage) string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return ""
+	}
+	switch trimmed[0] {
+	case '"':
+		var key string
+		if err := json.Unmarshal(trimmed, &key); err == nil {
+			return strings.TrimSpace(key)
+		}
+	case '{':
+		var obj struct {
+			Key string `json:"key"`
+		}
+		if err := json.Unmarshal(trimmed, &obj); err == nil {
+			return strings.TrimSpace(obj.Key)
+		}
+	}
+	return ""
 }
 
 func isEpicIssueType(issueType rawIssueTypeRef) bool {
@@ -143,7 +146,7 @@ func extractIssueLinks(rawLinks []rawIssueLink) []IssueLink {
 					LinkType:          firstNonBlank(raw.Type.Name, raw.Type.Outward),
 					Direction:         "outward",
 					TargetWorkItemKey: key,
-					TargetSummary:     strings.TrimSpace(raw.OutwardIssue.Fields.Summary),
+					TargetSummary:     scrubEmails(strings.TrimSpace(raw.OutwardIssue.Fields.Summary)),
 				})
 			}
 		}
@@ -153,7 +156,7 @@ func extractIssueLinks(rawLinks []rawIssueLink) []IssueLink {
 					LinkType:          firstNonBlank(raw.Type.Name, raw.Type.Inward),
 					Direction:         "inward",
 					TargetWorkItemKey: key,
-					TargetSummary:     strings.TrimSpace(raw.InwardIssue.Fields.Summary),
+					TargetSummary:     scrubEmails(strings.TrimSpace(raw.InwardIssue.Fields.Summary)),
 				})
 			}
 		}
@@ -167,9 +170,11 @@ type rawSprint struct {
 	State string `json:"state"`
 }
 
-func extractSprint(sprintRaw, customRaw json.RawMessage) (string, string) {
-	sprints := parseRawSprints(sprintRaw)
-	sprints = append(sprints, parseRawSprints(customRaw)...)
+func extractSprintFromFields(fields issueFields, sprintFieldIDs []string) (string, string) {
+	sprints := parseRawSprints(fields.Sprint)
+	for _, fieldID := range appendUniqueStrings(sprintFieldIDs, defaultSprintField) {
+		sprints = append(sprints, parseRawSprints(fields.Raw[fieldID])...)
+	}
 	if len(sprints) == 0 {
 		return "", ""
 	}
@@ -179,7 +184,35 @@ func extractSprint(sprintRaw, customRaw json.RawMessage) (string, string) {
 			best = candidate
 		}
 	}
-	return strings.TrimSpace(best.Name), strings.ToLower(strings.TrimSpace(best.State))
+	return scrubEmails(strings.TrimSpace(best.Name)), strings.ToLower(strings.TrimSpace(best.State))
+}
+
+func appendUniqueStrings(existing []string, extras ...string) []string {
+	out := make([]string, 0, len(existing)+len(extras))
+	seen := make(map[string]struct{}, len(existing)+len(extras))
+	for _, value := range existing {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	for _, value := range extras {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	return out
 }
 
 func sprintPreferred(candidate, current rawSprint) bool {

@@ -10,7 +10,7 @@
   "generation": {
     "generation_id": "generation-1",
     "observed_at": "2026-10-01T12:00:00Z",
-    "freshness_hint": "823c800b46161c84557c8d9c6c253f2d4ea9d69650f69846bbe7484deb7aebc4",
+    "freshness_hint": "c6774e3a2fd70d634d0daa53e669ec3750ea6509c2b6d2a836c824f682332e61",
     "trusted_deletion": false
   },
   "facts": [
@@ -608,13 +608,13 @@
         "provider_work_item_id": "10001",
         "redaction_policy_version": "jira_work_item_v1",
         "relationship": "mentioned in",
-        "sanitized_url": "https://github.com/Eshu-HQ/Eshu/pull/42?ref=x",
+        "sanitized_url": "https://github.com/Eshu-HQ/Eshu/pull/42",
         "summary": "",
         "summary_present": true,
         "title": "Fix deploy",
         "title_present": true,
-        "url": "https://github.com/Eshu-HQ/Eshu/pull/42?ref=x",
-        "url_fingerprint": "sha256:33b4b4330605a873ee4953566adcabad08f50462693cda7a5362154c8680508d",
+        "url": "https://github.com/Eshu-HQ/Eshu/pull/42",
+        "url_fingerprint": "sha256:949a7095c53028901c93b3e2d4ecb0dda117fc7559518148ca60f33ecb3ccc4e",
         "url_present": true,
         "url_redacted": true,
         "work_item_key": "ESHU-1"

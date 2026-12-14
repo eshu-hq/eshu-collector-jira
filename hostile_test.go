@@ -44,8 +44,7 @@ func TestHugeRedactedFieldsNeverReachTheResult(t *testing.T) {
 		}
 		s.Responses["GET /rest/api/3/issue/K-1/changelog?maxResults=50&startAt=0"] = replayResult{Status: 200, Body: json.RawMessage(`{"values":[]}`)}
 		s.Responses["GET /rest/api/3/issue/K-1/remotelink"] = replayResult{Status: 200, Body: json.RawMessage(`[{"id":1,"object":{"url":"https://example.invalid/x","title":"T","summary":` + jsonString(t, huge) + `}}]`)}
-		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=1"] = replayResult{Status: 200, Body: json.RawMessage(`{"detail":[]}`)}
-		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=1"] = replayResult{Status: 200, Body: json.RawMessage(`{"detail":[]}`)}
+		s.Responses["GET /rest/dev-status/latest/issue/summary?issueId=1"] = replayResult{Status: 200, Body: json.RawMessage(`{"summary":{}}`)}
 	})
 	if result.State != sdk.ResultComplete {
 		t.Fatalf("State = %q (%+v), want complete: oversize redacted fields are replaced by presence flags", result.State, result.Statuses)
@@ -83,8 +82,7 @@ func TestControlCharactersStayJSONAndValidatorSafe(t *testing.T) {
 		setSearch(search)(s, r)
 		s.Responses["GET /rest/api/3/issue/K-1/changelog?maxResults=50&startAt=0"] = replayResult{Status: 200, Body: json.RawMessage(changelog)}
 		s.Responses["GET /rest/api/3/issue/K-1/remotelink"] = replayResult{Status: 200, Body: json.RawMessage(`[]`)}
-		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=1%00"] = replayResult{Status: 200, Body: json.RawMessage(`{"detail":[]}`)}
-		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=1%00"] = replayResult{Status: 200, Body: json.RawMessage(`{"detail":[]}`)}
+		s.Responses["GET /rest/dev-status/latest/issue/summary?issueId=1%00"] = replayResult{Status: 200, Body: json.RawMessage(`{"summary":{}}`)}
 	})
 	if result.State != sdk.ResultComplete {
 		t.Fatalf("State = %q, want complete", result.State)

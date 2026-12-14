@@ -75,7 +75,7 @@ func TestBoundedJQLClampsTheUpdatedWindow(t *testing.T) {
 		Since: time.Date(2026, 9, 29, 12, 5, 59, 0, time.UTC),
 		Until: time.Date(2026, 10, 1, 12, 0, 30, 0, time.UTC),
 	}
-	clause := `updated >= "2026-09-29 12:05+0000" AND updated <= "2026-10-01 12:00+0000"`
+	clause := `updated >= "2026-09-29 12:05" AND updated <= "2026-10-01 12:00"`
 	cases := []struct{ name, jql, want string }{
 		{"blank", "", clause + " ORDER BY updated ASC"},
 		{"plain", "project = ESHU", "(project = ESHU) AND " + clause + " ORDER BY updated ASC"},
@@ -107,10 +107,10 @@ func TestSearchSendsWindowedJQLAndFields(t *testing.T) {
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.MaxResults != 30 || !strings.Contains(body.JQL, `updated >= "2026-09-29 12:00+0000"`) || !strings.HasSuffix(body.JQL, "ORDER BY updated ASC") {
+	if body.MaxResults != 30 || !strings.Contains(body.JQL, `updated >= "2026-09-29 12:00"`) || !strings.HasSuffix(body.JQL, "ORDER BY updated ASC") {
 		t.Fatalf("search body = %+v", body)
 	}
-	wantFields := "summary,created,updated,resolutiondate,issuetype,status,project,assignee,reporter,priority,resolution,labels,components,fixVersions,parent,subtasks,issuelinks,sprint,customfield_10020"
+	wantFields := "summary,created,updated,resolutiondate,issuetype,status,project,assignee,reporter,priority,resolution,labels,components,fixVersions,parent,subtasks,issuelinks,sprint,customfield_10014,customfield_10020"
 	if strings.Join(body.Fields, ",") != wantFields {
 		t.Fatalf("fields = %v, want %s", body.Fields, wantFields)
 	}
@@ -318,19 +318,34 @@ func TestRemoteLinksDedupeRejectSanitizeAndLimit(t *testing.T) {
 			{"id":3,"object":{"url":"https://example.invalid/3"}}]`)
 	})
 	client := newTestClient(t, stub.URL, "")
+	// Dedupe and filter happen before applying the limit: 5 raw items collapse
+	// to 3 unique valid links, so limit=4 must not truncate and must keep id=3.
 	var stats CollectionStats
 	links, truncated, err := client.issueRemoteLinks(t.Context(), Issue{ID: "10", Key: "K-10"}, 4, &stats)
 	if err != nil {
 		t.Fatalf("issueRemoteLinks() error = %v", err)
 	}
-	if len(links) != 2 || !truncated || stats.RemoteLinksRejected != 1 || stats.UnsupportedProviderLinks != 1 {
+	if len(links) != 3 || truncated || stats.RemoteLinksRejected != 1 || stats.UnsupportedProviderLinks != 2 {
 		t.Fatalf("links=%d truncated=%v rejected=%d unsupported=%d", len(links), truncated, stats.RemoteLinksRejected, stats.UnsupportedProviderLinks)
 	}
 	if links[0].Object.URL != "https://github.com/o/r/pull/9" || links[0].ProviderSupportState != "supported_provider" {
 		t.Fatalf("first link = %+v", links[0])
 	}
-	if got := links[1].Object.URL; strings.Contains(got, "pw") || strings.Contains(got, "api_key") || !strings.Contains(got, "keep=1") {
-		t.Fatalf("second link URL = %q, want credentials and sensitive query removed", got)
+	if got := links[1].Object.URL; got != "https://example.invalid/x" || !links[1].URLRedacted {
+		t.Fatalf("second link = %+v, want https://example.invalid/x with URLRedacted=true", links[1])
+	}
+	if links[2].ID != "3" || links[2].URLRedacted {
+		t.Fatalf("third link = %+v, want id=3 preserved with URLRedacted=false", links[2])
+	}
+
+	// Under limit=2, the 3rd unique valid link triggers truncation.
+	var cappedStats CollectionStats
+	capped, cappedTrunc, err := client.issueRemoteLinks(t.Context(), Issue{ID: "10", Key: "K-10"}, 2, &cappedStats)
+	if err != nil {
+		t.Fatalf("issueRemoteLinks(limit=2) error = %v", err)
+	}
+	if len(capped) != 2 || !cappedTrunc || cappedStats.RemoteLinksRejected != 1 {
+		t.Fatalf("capped links=%d truncated=%v rejected=%d, want 2/true/1", len(capped), cappedTrunc, cappedStats.RemoteLinksRejected)
 	}
 }
 
@@ -452,11 +467,13 @@ func TestIssueEndpointOperationTokens(t *testing.T) {
 
 	for endpoint, want := range map[string]string{
 		jiraSearchEndpoint:                    "search_issues",
+		jiraMyselfEndpoint:                    "read_myself",
 		jiraProjectSearchEndpoint:             "list_projects",
 		jiraIssueTypesEndpoint:                "list_issue_types",
 		jiraStatusesEndpoint:                  "list_statuses",
 		jiraFieldsEndpoint:                    "list_fields",
 		jiraWorkflowsEndpoint:                 "list_workflows",
+		jiraDevStatusSummaryEndpoint:          "read_dev_status",
 		jiraDevStatusEndpoint:                 "read_dev_status",
 		"/rest/api/3/issue/ESHU-1/changelog":  "read_changelog",
 		"/rest/api/3/issue/ESHU-1/remotelink": "read_remote_links",

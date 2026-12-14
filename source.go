@@ -237,12 +237,110 @@ func (h Handler) completeResult(
 			Class: sdk.StatusWarning, Partial: true, WarningCount: warnings,
 		})
 	}
-	if encoded, err := json.Marshal(result); err != nil || len(encoded) > settings.Limits.MaxResultBytes {
+	encoded, err := json.Marshal(result)
+	if err != nil {
 		h.logFailure(claim, FailureResultBudget, "", 0, collected.Stats)
 		return budgetResult(claim, started, FailureResultBudget)
 	}
+	if len(encoded) > settings.Limits.MaxResultBytes {
+		trimmed, ok := trimResultToBudget(factCtx, collected, result, facts, settings.Limits.MaxResultBytes)
+		if !ok {
+			h.logFailure(claim, FailureResultBudget, "", 0, collected.Stats)
+			return budgetResult(claim, started, FailureResultBudget)
+		}
+		result = trimmed
+	}
 	h.logSuccess(claim, result, collected.Stats)
 	return result
+}
+
+// trimResultToBudget trims an oversized fact set to the largest prefix that
+// fits within maxBytes alongside an explicit work_item.metadata_warning
+// truncation fact, returning a schema-valid partial result. If even one fact
+// plus the truncation warning cannot fit, it returns false so the caller fails
+// terminally with FailureResultBudget.
+func trimResultToBudget(
+	factCtx FactContext,
+	collected CollectionResult,
+	base sdk.Result,
+	facts []sdk.Fact,
+	maxBytes int,
+) (sdk.Result, bool) {
+	if len(facts) <= 1 || maxBytes <= 0 {
+		return sdk.Result{}, false
+	}
+	latencyMS := 0
+	if len(base.Statuses) > 0 {
+		latencyMS = base.Statuses[0].SourceLatencyMS
+	}
+	buildCandidate := func(keep int) (sdk.Result, int, bool) {
+		truncWarn := MetadataWarning{
+			MetadataType:  "result_bytes",
+			Reason:        "truncated",
+			Truncated:     true,
+			ObservedCount: keep,
+			Limit:         maxBytes,
+		}
+		warnFact, err := buildMetadataWarningFact(factCtx, truncWarn)
+		if err != nil {
+			return sdk.Result{}, 0, false
+		}
+		candidateFacts := make([]sdk.Fact, 0, keep+1)
+		candidateFacts = append(candidateFacts, facts[:keep]...)
+		candidateFacts = append(candidateFacts, warnFact)
+		candidateFacts = dedupeFacts(candidateFacts)
+		warningCount := 0
+		for _, fact := range candidateFacts {
+			if fact.Kind == FactKindMetadataWarning {
+				warningCount++
+			}
+		}
+		colCopy := collected
+		colCopy.MetadataWarnings = append(append([]MetadataWarning(nil), collected.MetadataWarnings...), truncWarn)
+		candidate := base
+		candidate.State = sdk.ResultPartial
+		candidate.Facts = candidateFacts
+		candidate.Generation.FreshnessHint = freshnessHint(colCopy, candidateFacts)
+		candidate.Statuses = []sdk.Status{
+			{
+				Class:           sdk.StatusComplete,
+				FactCount:       len(candidateFacts),
+				SourceLatencyMS: latencyMS,
+			},
+			{
+				Class:        sdk.StatusWarning,
+				Partial:      true,
+				WarningCount: warningCount,
+			},
+		}
+		encoded, err := json.Marshal(candidate)
+		if err != nil {
+			return sdk.Result{}, 0, false
+		}
+		return candidate, len(encoded), true
+	}
+
+	lo, hi := 1, len(facts)-1
+	bestKeep := 0
+	var bestResult sdk.Result
+	for lo <= hi {
+		mid := lo + (hi-lo)/2
+		candidate, size, ok := buildCandidate(mid)
+		if !ok {
+			return sdk.Result{}, false
+		}
+		if size <= maxBytes {
+			bestKeep = mid
+			bestResult = candidate
+			lo = mid + 1
+		} else {
+			hi = mid - 1
+		}
+	}
+	if bestKeep == 0 {
+		return sdk.Result{}, false
+	}
+	return bestResult, true
 }
 
 // checkBudgets returns the failure class of the first exhausted bound, or "".

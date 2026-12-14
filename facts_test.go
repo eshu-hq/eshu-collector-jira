@@ -168,20 +168,37 @@ func TestRedactionsNameOnlyFieldsTheSourceHeld(t *testing.T) {
 func TestSanitizeURL(t *testing.T) {
 	t.Parallel()
 
-	cases := map[string]string{
-		"":               "",
-		"  ":             "",
-		"not a url":      "",
-		"/relative/path": "",
-		"https://example.invalid/a?x=1&token=t#frag":     "https://example.invalid/a?x=1",
-		"https://u:p@example.invalid/a":                  "https://example.invalid/a",
-		"https://example.invalid/a?API_KEY=1&Key=2&ok=3": "https://example.invalid/a?ok=3",
-		"https://example.invalid/a?signature=s&sig=s2":   "https://example.invalid/a",
-		"http://example.invalid:8080/a b":                "http://example.invalid:8080/a%20b",
+	cases := []struct {
+		input    string
+		want     string
+		redacted bool
+	}{
+		{"", "", false},
+		{"  ", "", false},
+		{"not a url", "", true},
+		{"/relative/path", "", true},
+		{"https://github.com/eshu-hq/eshu/pull/42", "https://github.com/eshu-hq/eshu/pull/42", false},
+		{"http://example.invalid:8080/a b", "http://example.invalid:8080/a%20b", false},
+		{"http://example.invalid:8080/a%20b", "http://example.invalid:8080/a%20b", false},
+		{"https://example.invalid/a?x=1&token=t#frag", "https://example.invalid/a", true},
+		{"https://u:p@example.invalid/a", "https://example.invalid/a", true},
+		{"https://example.invalid/a?API_KEY=1&Key=2&ok=3", "https://example.invalid/a", true},
+		{"https://example.invalid/a?signature=s&sig=s2", "https://example.invalid/a", true},
+		{"https://example.invalid/a?pass=sekret", "https://example.invalid/a", true},
+		{"https://example.invalid/a?accessKey=AKIA123", "https://example.invalid/a", true},
+		{"https://example.invalid/a?code=oauth-xyz", "https://example.invalid/a", true},
+		{"https://example.invalid/a?redirect=https://user:pw@inner/", "https://example.invalid/a", true},
+		{"https://github.com/eshu-hq/eshu/pull/1;token=sekret", "https://github.com/eshu-hq/eshu/pull/1", true},
+		{"https://github.com/eshu-hq;jsessionid=abc/eshu/pull/1;pass=123?x=1#diff", "https://github.com/eshu-hq/eshu/pull/1", true},
+		{"https://example.invalid/a?", "https://example.invalid/a", true},
 	}
-	for input, want := range cases {
-		if got := sanitizeURL(input); got != want {
-			t.Errorf("sanitizeURL(%q) = %q, want %q", input, got, want)
+	for _, tc := range cases {
+		got, redacted := sanitizeURLWithRedaction(tc.input)
+		if got != tc.want || redacted != tc.redacted {
+			t.Errorf("sanitizeURLWithRedaction(%q) = (%q, %v), want (%q, %v)", tc.input, got, redacted, tc.want, tc.redacted)
+		}
+		if gotOnly := sanitizeURL(tc.input); gotOnly != tc.want {
+			t.Errorf("sanitizeURL(%q) = %q, want %q", tc.input, gotOnly, tc.want)
 		}
 	}
 }

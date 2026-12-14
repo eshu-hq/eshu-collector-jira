@@ -42,6 +42,8 @@ func jiraOperationForEndpoint(endpoint string) string {
 	switch endpoint {
 	case jiraSearchEndpoint:
 		return "search_issues"
+	case jiraMyselfEndpoint:
+		return "read_myself"
 	case jiraProjectSearchEndpoint:
 		return "list_projects"
 	case jiraIssueTypesEndpoint:
@@ -52,7 +54,7 @@ func jiraOperationForEndpoint(endpoint string) string {
 		return "list_fields"
 	case jiraWorkflowsEndpoint:
 		return "list_workflows"
-	case jiraDevStatusEndpoint:
+	case jiraDevStatusSummaryEndpoint, jiraDevStatusEndpoint:
 		return "read_dev_status"
 	}
 	if strings.HasPrefix(endpoint, jiraIssueEndpointPrefix+"/") {

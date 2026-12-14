@@ -139,7 +139,7 @@ type rawWorkflowTransition struct {
 	Actions    []any `json:"actions"`
 }
 
-func (c HTTPClient) collectMetadata(
+func (c HTTPClient) collectRemainingMetadata(
 	ctx context.Context,
 	target TargetConfig,
 	result *CollectionResult,
@@ -152,9 +152,6 @@ func (c HTTPClient) collectMetadata(
 		return err
 	}
 	if err := c.collectStatuses(ctx, limit, result); err != nil {
-		return err
-	}
-	if err := c.collectFields(ctx, limit, result); err != nil {
 		return err
 	}
 	if err := c.collectWorkflows(ctx, limit, result); err != nil {

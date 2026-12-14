@@ -3,9 +3,16 @@
 
 package collector
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+)
 
 // Wire shapes for the Jira Cloud REST responses the client decodes.
+
+type myselfResponse struct {
+	TimeZone string `json:"timeZone"`
+}
 
 type searchRequest struct {
 	JQL           string   `json:"jql"`
@@ -29,27 +36,46 @@ type searchIssue struct {
 }
 
 type issueFields struct {
-	Summary        string          `json:"summary"`
-	Created        string          `json:"created"`
-	Updated        string          `json:"updated"`
-	ResolutionDate string          `json:"resolutiondate"`
-	IssueType      Reference       `json:"issuetype"`
-	Status         Reference       `json:"status"`
-	Project        Reference       `json:"project"`
-	Assignee       Reference       `json:"assignee"`
-	Reporter       Reference       `json:"reporter"`
-	Priority       Reference       `json:"priority"`
-	Resolution     Reference       `json:"resolution"`
-	Labels         []string        `json:"labels"`
-	Components     []Reference     `json:"components"`
-	FixVersions    []Reference     `json:"fixVersions"`
-	Parent         *rawIssueParent `json:"parent"`
-	Epic           *rawIssueParent `json:"epic"`
-	EpicLink       string          `json:"customfield_10014"`
-	Subtasks       []Reference     `json:"subtasks"`
-	IssueLinks     []rawIssueLink  `json:"issuelinks"`
-	Sprint         json.RawMessage `json:"sprint"`
-	CustomSprint   json.RawMessage `json:"customfield_10020"`
+	Summary        string                     `json:"summary"`
+	Created        string                     `json:"created"`
+	Updated        string                     `json:"updated"`
+	ResolutionDate string                     `json:"resolutiondate"`
+	IssueType      Reference                  `json:"issuetype"`
+	Status         Reference                  `json:"status"`
+	Project        Reference                  `json:"project"`
+	Assignee       Reference                  `json:"assignee"`
+	Reporter       Reference                  `json:"reporter"`
+	Priority       Reference                  `json:"priority"`
+	Resolution     Reference                  `json:"resolution"`
+	Labels         []string                   `json:"labels"`
+	Components     []Reference                `json:"components"`
+	FixVersions    []Reference                `json:"fixVersions"`
+	Parent         *rawIssueParent            `json:"parent"`
+	Epic           *rawIssueParent            `json:"epic"`
+	Subtasks       []Reference                `json:"subtasks"`
+	IssueLinks     []rawIssueLink             `json:"issuelinks"`
+	Sprint         json.RawMessage            `json:"sprint"`
+	Raw            map[string]json.RawMessage `json:"-"`
+}
+
+type issueFieldsAlias issueFields
+
+func (f *issueFields) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil
+	}
+	var alias issueFieldsAlias
+	if err := json.Unmarshal(trimmed, &alias); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &raw); err != nil {
+		return err
+	}
+	*f = issueFields(alias)
+	f.Raw = raw
+	return nil
 }
 
 type rawIssueParent struct {

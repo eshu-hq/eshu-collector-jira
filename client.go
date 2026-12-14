@@ -37,7 +37,6 @@ const (
 	maxChangelogPages       = 100
 	maxJiraErrorBodyBytes   = 4096
 	jiraTimeLayout          = "2006-01-02T15:04:05.000-0700"
-	jiraJQLTimeLayout       = "2006-01-02 15:04-0700"
 	jiraSearchEndpoint      = "/rest/api/3/search/jql"
 	jiraIssueEndpointPrefix = "/rest/api/3/issue"
 )
@@ -87,29 +86,42 @@ func (c HTTPClient) CollectWorkItemEvidence(
 	target TargetConfig,
 	window CollectionWindow,
 ) (CollectionResult, error) {
-	stats := CollectionStats{}
-	issues, searchTruncated, err := c.searchIssues(ctx, target, window, &stats)
-	if err != nil {
-		return CollectionResult{}, err
-	}
-	stats.IssuesEmitted = len(issues)
 	issueLimit := normalizedLimit(target.IssueLimit, defaultIssueLimit, maxIssueLimit)
+	metadataLimit := normalizedLimit(target.MetadataLimit, defaultMetadataLimit, maxMetadataLimit)
 	result := CollectionResult{
-		Issues:          issues,
-		Transitions:     make(map[string][]Transition, len(issues)),
-		ExternalLinks:   make(map[string][]ExternalLink, len(issues)),
-		ObservedAt:      window.Until.UTC(),
-		Stats:           stats,
-		IssueLimit:      issueLimit,
-		SearchTruncated: searchTruncated,
+		ObservedAt: window.Until.UTC(),
+		IssueLimit: issueLimit,
 	}
 	if result.ObservedAt.IsZero() {
 		result.ObservedAt = time.Now().UTC()
 	}
+	if err := c.collectFields(ctx, metadataLimit, &result); err != nil {
+		result.Stats.PartialFailures++
+		return CollectionResult{}, PartialCollectionError{
+			Stage: "metadata",
+			Stats: result.Stats,
+			Cause: err,
+		}
+	}
+	customFields := discoverCustomFields(result.Fields)
+	userLoc, resolvedTZ := c.resolveUserLocation(ctx)
+	issues, searchTruncated, err := c.searchIssuesWithOptions(ctx, target, window, searchOptions{
+		Location:     userLoc,
+		ClientFilter: !resolvedTZ,
+		CustomFields: customFields,
+	}, &result.Stats)
+	if err != nil {
+		return CollectionResult{}, err
+	}
+	result.Issues = issues
+	result.Transitions = make(map[string][]Transition, len(issues))
+	result.ExternalLinks = make(map[string][]ExternalLink, len(issues))
+	result.Stats.IssuesEmitted = len(issues)
+	result.SearchTruncated = searchTruncated
 	if searchTruncated {
 		recordTruncationWarning(&result, "issue", "", len(issues), issueLimit)
 	}
-	if err := c.collectMetadata(ctx, target, &result); err != nil {
+	if err := c.collectRemainingMetadata(ctx, target, &result); err != nil {
 		result.Stats.PartialFailures++
 		return CollectionResult{}, PartialCollectionError{
 			Stage: "metadata",
@@ -173,80 +185,6 @@ func (c HTTPClient) CollectWorkItemEvidence(
 		}
 	}
 	return result, nil
-}
-
-func (c HTTPClient) searchIssues(
-	ctx context.Context,
-	target TargetConfig,
-	window CollectionWindow,
-	stats *CollectionStats,
-) ([]Issue, bool, error) {
-	limit := normalizedLimit(target.IssueLimit, defaultIssueLimit, maxIssueLimit)
-	issues := make([]Issue, 0, limit)
-	nextPageToken := ""
-	for len(issues) < limit {
-		body := searchRequest{
-			JQL:           boundedJQL(target.JQL, window),
-			MaxResults:    min(limit-len(issues), jiraSearchPageSize),
-			Fields:        jiraSearchFields(),
-			NextPageToken: nextPageToken,
-		}
-		var response searchResponse
-		if err := c.doJSON(ctx, http.MethodPost, jiraSearchEndpoint, nil, body, &response); err != nil {
-			return nil, false, err
-		}
-		stats.SearchPages++
-		droppedOnPage := false
-		for _, raw := range response.Issues {
-			if len(issues) >= limit {
-				droppedOnPage = true
-				break
-			}
-			if strings.TrimSpace(raw.ID) == "" || strings.TrimSpace(raw.Key) == "" {
-				// An issue that cannot be named cannot be fetched or keyed;
-				// stop before the changelog call would build a bogus path.
-				return nil, false, InvalidEvidenceError{Reason: "search returned an issue without an id or key"}
-			}
-			parentKey, epicKey := extractParentAndEpic(raw.Fields)
-			sprintName, sprintState := extractSprint(raw.Fields.Sprint, raw.Fields.CustomSprint)
-			issues = append(issues, Issue{
-				ID:          strings.TrimSpace(raw.ID),
-				Key:         strings.TrimSpace(raw.Key),
-				Summary:     strings.TrimSpace(raw.Fields.Summary),
-				IssueType:   raw.Fields.IssueType,
-				Status:      raw.Fields.Status,
-				Project:     raw.Fields.Project,
-				Assignee:    raw.Fields.Assignee,
-				Reporter:    raw.Fields.Reporter,
-				Priority:    strings.TrimSpace(raw.Fields.Priority.Name),
-				Resolution:  strings.TrimSpace(raw.Fields.Resolution.Name),
-				Labels:      cleanStrings(raw.Fields.Labels),
-				Components:  extractReferenceNames(raw.Fields.Components),
-				FixVersions: extractReferenceNames(raw.Fields.FixVersions),
-				ParentKey:   parentKey,
-				EpicKey:     epicKey,
-				SprintName:  sprintName,
-				SprintState: sprintState,
-				SubtaskKeys: extractReferenceKeys(raw.Fields.Subtasks),
-				IssueLinks:  extractIssueLinks(raw.Fields.IssueLinks),
-				CreatedAt:   parseJiraTime(raw.Fields.Created),
-				UpdatedAt:   parseJiraTime(raw.Fields.Updated),
-				ResolvedAt:  parseJiraTime(raw.Fields.ResolutionDate),
-				Self:        sanitizeURL(raw.Self),
-				BrowseURL:   c.browseURL(raw.Key),
-			})
-		}
-		nextPageToken = strings.TrimSpace(response.NextPageToken)
-		if len(issues) >= limit {
-			// The cap, not the provider, ended the walk: truncated if items
-			// were cut from this page or further pages exist.
-			return issues, droppedOnPage || (nextPageToken != "" && !response.IsLast), nil
-		}
-		if response.IsLast || nextPageToken == "" || len(response.Issues) == 0 {
-			break
-		}
-	}
-	return issues, false, nil
 }
 
 func (c HTTPClient) issueChangelog(ctx context.Context, issue Issue, limit int, stats *CollectionStats) ([]Transition, bool, error) {
@@ -319,16 +257,12 @@ func (c HTTPClient) issueRemoteLinks(ctx context.Context, issue Issue, limit int
 	}
 	stats.RemoteLinkPages++
 	truncated := false
-	if len(response) > limit {
-		response = response[:limit]
-		truncated = true
-	}
-	links := make([]ExternalLink, 0, len(response))
+	links := make([]ExternalLink, 0, min(len(response), limit))
 	seen := make(map[string]struct{}, len(response))
 	for _, raw := range response {
 		id := anyString(raw.ID)
 		rawURL := strings.TrimSpace(raw.Object.URL)
-		sanitizedURL := sanitizeURL(rawURL)
+		sanitizedURL, urlRedacted := sanitizeURLWithRedaction(rawURL)
 		fingerprint := urlFingerprint(sanitizedURL)
 		key := firstNonBlank(id, raw.GlobalID, fingerprint)
 		if key == "" {
@@ -339,7 +273,12 @@ func (c HTTPClient) issueRemoteLinks(ctx context.Context, issue Issue, limit int
 			continue
 		}
 		seen[key] = struct{}{}
+		if len(links) >= limit {
+			truncated = true
+			break
+		}
 		raw.Object.URL = sanitizedURL
+		raw.Object.Title = scrubEmails(strings.TrimSpace(raw.Object.Title))
 		supportState := remoteLinkProviderSupportState(raw.Application, raw.Object.URL)
 		if supportState == "unsupported_provider" {
 			stats.UnsupportedProviderLinks++
@@ -353,7 +292,7 @@ func (c HTTPClient) issueRemoteLinks(ctx context.Context, issue Issue, limit int
 			Relationship:         strings.TrimSpace(raw.Relationship),
 			Object:               raw.Object,
 			URLFingerprint:       fingerprint,
-			URLRedacted:          rawURL != "" && sanitizedURL != rawURL,
+			URLRedacted:          urlRedacted,
 			ProviderSupportState: supportState,
 			LinkSource:           "remote_link",
 		})
@@ -424,32 +363,6 @@ func jiraStatusError(response *http.Response) error {
 		RetryAfter:      httpx.ParseRetryAfterHeader(response.Header.Get("Retry-After")),
 		RateLimitReason: strings.TrimSpace(response.Header.Get("RateLimit-Reason")),
 	}
-}
-
-func boundedJQL(raw string, window CollectionWindow) string {
-	base := strings.TrimSpace(raw)
-	since := window.Since.UTC().Format(jiraJQLTimeLayout)
-	until := window.Until.UTC().Format(jiraJQLTimeLayout)
-	windowClause := fmt.Sprintf(`updated >= "%s" AND updated <= "%s"`, since, until)
-	if base == "" {
-		return windowClause + " ORDER BY updated ASC"
-	}
-	order := ""
-	lower := strings.ToLower(base)
-	if strings.HasPrefix(lower, "order by ") {
-		order = base
-		base = ""
-	} else if idx := strings.LastIndex(lower, " order by "); idx >= 0 {
-		order = strings.TrimSpace(base[idx:])
-		base = strings.TrimSpace(base[:idx])
-	}
-	if order == "" {
-		order = "ORDER BY updated ASC"
-	}
-	if base == "" {
-		return windowClause + " " + order
-	}
-	return fmt.Sprintf("(%s) AND %s %s", base, windowClause, order)
 }
 
 func parseJiraTime(raw string) time.Time {

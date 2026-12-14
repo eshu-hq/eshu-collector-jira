@@ -7,12 +7,39 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
 
-const redactionPolicyVersion = "jira_work_item_v1"
+const (
+	redactionPolicyVersion   = "jira_work_item_v1"
+	redactedEmailPlaceholder = "[redacted-email]"
+)
+
+var emailAddressPattern = regexp.MustCompile(`(?i)\b[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}\b`)
+
+// scrubEmails replaces personal email addresses embedded in free-text fields
+// with a fixed placeholder so raw email addresses never reach emitted facts.
+func scrubEmails(value string) string {
+	if !strings.Contains(value, "@") {
+		return value
+	}
+	return emailAddressPattern.ReplaceAllString(value, redactedEmailPlaceholder)
+}
+
+func scrubEmailsSlice(values []string) []string {
+	cleaned := cleanStrings(values)
+	if len(cleaned) == 0 {
+		return cleaned
+	}
+	out := make([]string, len(cleaned))
+	for i, value := range cleaned {
+		out[i] = scrubEmails(value)
+	}
+	return out
+}
 
 func externalLinkAnchorClass(link ExternalLink) string {
 	targetURL := firstNonBlank(link.PullRequestURL, link.Object.URL)
@@ -45,7 +72,7 @@ func transitionValues(transition Transition) (string, string) {
 	if transition.ValueRedacted {
 		return "", ""
 	}
-	return strings.TrimSpace(transition.From), strings.TrimSpace(transition.To)
+	return scrubEmails(strings.TrimSpace(transition.From)), scrubEmails(strings.TrimSpace(transition.To))
 }
 
 func referencePresent(ref Reference) bool {
@@ -56,45 +83,60 @@ func referencePresent(ref Reference) bool {
 		strings.TrimSpace(ref.DisplayName) != ""
 }
 
-// sanitizeURL drops credentials, sensitive query keys, and fragments. A value
-// that is not an absolute URL sanitizes to the empty string.
+// sanitizeURL drops credentials, all query parameters, fragments, and
+// matrix/path parameters (";..."). A value that is not an absolute URL
+// sanitizes to the empty string.
 func sanitizeURL(raw string) string {
+	sanitized, _ := sanitizeURLWithRedaction(raw)
+	return sanitized
+}
+
+// sanitizeURLWithRedaction sanitizes raw and reports whether any credential,
+// query parameter, fragment, matrix/path parameter, or invalid URL value was
+// removed or changed.
+func sanitizeURLWithRedaction(raw string) (string, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return ""
+		return "", false
 	}
 	parsed, err := url.Parse(trimmed)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return ""
+		return "", true
 	}
+	changed := parsed.User != nil ||
+		parsed.RawQuery != "" ||
+		parsed.ForceQuery ||
+		parsed.Fragment != "" ||
+		parsed.RawFragment != ""
 	parsed.User = nil
-	query := parsed.Query()
-	for key := range query {
-		if sensitiveQueryKey(key) {
-			query.Del(key)
-		}
-	}
-	parsed.RawQuery = query.Encode()
+	parsed.RawQuery = ""
+	parsed.ForceQuery = false
 	parsed.Fragment = ""
-	return parsed.String()
+	parsed.RawFragment = ""
+	if strippedPath, pathChanged := stripMatrixParams(parsed.Path); pathChanged {
+		parsed.Path = strippedPath
+		parsed.RawPath = ""
+		changed = true
+	}
+	return parsed.String(), changed
 }
 
-func sensitiveQueryKey(key string) bool {
-	lower := strings.ToLower(strings.TrimSpace(key))
-	switch lower {
-	case "key", "sig", "pat":
-		return true
+func stripMatrixParams(urlPath string) (string, bool) {
+	if !strings.Contains(urlPath, ";") {
+		return urlPath, false
 	}
-	for _, token := range []string{
-		"token", "secret", "password", "passwd", "credential",
-		"api_key", "apikey", "api-key", "auth", "jwt", "signature",
-		"private_key", "session", "cookie",
-	} {
-		if strings.Contains(lower, token) {
-			return true
+	segments := strings.Split(urlPath, "/")
+	changed := false
+	for i, seg := range segments {
+		if idx := strings.IndexByte(seg, ';'); idx >= 0 {
+			segments[i] = seg[:idx]
+			changed = true
 		}
 	}
-	return false
+	if !changed {
+		return urlPath, false
+	}
+	return strings.Join(segments, "/"), true
 }
 
 func urlFingerprint(sanitized string) string {

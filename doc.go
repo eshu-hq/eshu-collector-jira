@@ -23,9 +23,10 @@
 // Structural work-item metadata (summaries, project names, priorities, labels,
 // components, fix versions, epics/parents, subtasks, issue links, sprints,
 // sanitized URLs, and dev-status pull-request/commit/branch links) is emitted
-// in plaintext with credentials and sensitive query parameters stripped from
-// every URL. Personal user identities (display names, account IDs, and email
-// addresses) are omitted/redacted before emission. Credentials are read from
+// in plaintext with credentials, query parameters, fragments, and matrix/path
+// parameters stripped from every URL. Personal user identities (display names,
+// account IDs, and email addresses, including emails embedded in free text)
+// are omitted or redacted before emission. Credentials are read from
 // environment variables named in the activation config and never enter facts,
 // source URIs, logs, or statuses.
 package collector

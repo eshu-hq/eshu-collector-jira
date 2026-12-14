@@ -29,8 +29,8 @@ func buildRecordFact(ctx FactContext, issue Issue) (sdk.Fact, error) {
 		"issue_id":  issueID,
 		"issue_key": issueKey,
 	})
-	summary := strings.TrimSpace(issue.Summary)
-	projectName := strings.TrimSpace(issue.Project.Name)
+	summary := scrubEmails(strings.TrimSpace(issue.Summary))
+	projectName := scrubEmails(strings.TrimSpace(issue.Project.Name))
 	selfURL := sanitizeURL(issue.Self)
 	sourceURL := sanitizeURL(firstNonBlank(issue.BrowseURL, issue.Self, ctx.SourceURI))
 	payload := map[string]any{
@@ -95,12 +95,12 @@ func buildRecordFact(ctx FactContext, issue Issue) (sdk.Fact, error) {
 			CollectorInstanceID:    stringPtr(ctx.CollectorInstanceID),
 			Priority:               optionalStringPtr(issue.Priority),
 			Resolution:             optionalStringPtr(issue.Resolution),
-			Labels:                 cleanStrings(issue.Labels),
-			Components:             cleanStrings(issue.Components),
-			FixVersions:            cleanStrings(issue.FixVersions),
+			Labels:                 scrubEmailsSlice(issue.Labels),
+			Components:             scrubEmailsSlice(issue.Components),
+			FixVersions:            scrubEmailsSlice(issue.FixVersions),
 			ParentKey:              optionalStringPtr(issue.ParentKey),
 			EpicKey:                optionalStringPtr(issue.EpicKey),
-			SprintName:             optionalStringPtr(issue.SprintName),
+			SprintName:             optionalStringPtr(scrubEmails(issue.SprintName)),
 			SprintState:            optionalStringPtr(issue.SprintState),
 			SubtaskKeys:            cleanStrings(issue.SubtaskKeys),
 			IssueLinks:             workItemIssueLinks(issue.IssueLinks),
@@ -132,7 +132,7 @@ func workItemIssueLinks(links []IssueLink) []workitemv1.WorkItemIssueLink {
 			LinkType:          optionalStringPtr(link.LinkType),
 			Direction:         optionalStringPtr(link.Direction),
 			TargetWorkItemKey: optionalStringPtr(link.TargetWorkItemKey),
-			TargetSummary:     optionalStringPtr(link.TargetSummary),
+			TargetSummary:     optionalStringPtr(scrubEmails(link.TargetSummary)),
 		})
 	}
 	if len(out) == 0 {
@@ -213,7 +213,7 @@ func buildExternalLinkFact(ctx FactContext, link ExternalLink) (sdk.Fact, error)
 		return sdk.Fact{}, err
 	}
 	rawURL := strings.TrimSpace(firstNonBlank(link.Object.URL, link.PullRequestURL, link.RepositoryURL))
-	sanitizedURL := sanitizeURL(rawURL)
+	sanitizedURL, urlChanged := sanitizeURLWithRedaction(rawURL)
 	sanitizedPRURL := sanitizeURL(link.PullRequestURL)
 	sanitizedRepoURL := sanitizeURL(link.RepositoryURL)
 	fingerprint := firstNonBlank(link.URLFingerprint, urlFingerprint(sanitizedURL))
@@ -227,8 +227,9 @@ func buildExternalLinkFact(ctx FactContext, link ExternalLink) (sdk.Fact, error)
 		"issue_id":       strings.TrimSpace(link.IssueID),
 		"remote_link_id": recordID,
 	})
-	title := strings.TrimSpace(link.Object.Title)
-	urlRedacted := link.URLRedacted || (rawURL != "" && sanitizedURL != rawURL)
+	title := scrubEmails(strings.TrimSpace(link.Object.Title))
+	branchName := scrubEmails(strings.TrimSpace(link.BranchName))
+	urlRedacted := link.URLRedacted || urlChanged
 	linkSource := firstNonBlank(link.LinkSource, "remote_link")
 	payload := map[string]any{
 		"collector_instance_id":    ctx.CollectorInstanceID,
@@ -280,7 +281,7 @@ func buildExternalLinkFact(ctx FactContext, link ExternalLink) (sdk.Fact, error)
 			LinkedRepositoryID:     optionalStringPtrFromPayload(payload, "linked_repository_id"),
 			CollectorInstanceID:    stringPtr(ctx.CollectorInstanceID),
 			CommitSHA:              optionalStringPtr(link.CommitSHA),
-			BranchName:             optionalStringPtr(link.BranchName),
+			BranchName:             optionalStringPtr(branchName),
 			PullRequestURL:         optionalStringPtr(sanitizedPRURL),
 			SanitizedURL:           optionalStringPtr(sanitizedURL),
 			RepositoryURL:          optionalStringPtr(sanitizedRepoURL),

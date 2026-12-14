@@ -8,10 +8,37 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 )
 
-const jiraDevStatusEndpoint = "/rest/dev-status/latest/issue/detail"
+const (
+	jiraDevStatusSummaryEndpoint = "/rest/dev-status/latest/issue/summary"
+	jiraDevStatusEndpoint        = "/rest/dev-status/latest/issue/detail"
+)
+
+type devStatusSummaryResponse struct {
+	Summary devStatusSummary `json:"summary"`
+}
+
+type devStatusSummary struct {
+	PullRequest devStatusSummarySection `json:"pullrequest"`
+	Branch      devStatusSummarySection `json:"branch"`
+	Repository  devStatusSummarySection `json:"repository"`
+}
+
+type devStatusSummarySection struct {
+	ByInstanceType map[string]devStatusSummaryBucket `json:"byInstanceType"`
+}
+
+type devStatusSummaryBucket struct {
+	Count int `json:"count"`
+}
+
+type devStatusTarget struct {
+	DataType        string
+	ApplicationType string
+}
 
 type devStatusResponse struct {
 	Detail []devStatusDetail `json:"detail"`
@@ -71,19 +98,37 @@ func (c HTTPClient) issueDevStatus(
 	limit int,
 	result *CollectionResult,
 ) ([]ExternalLink, bool, error) {
+	targets, disableClaim, err := c.devStatusTargets(ctx, issue, appType, result)
+	if err != nil || disableClaim || len(targets) == 0 {
+		return nil, disableClaim, err
+	}
 	seen := make(map[string]struct{})
+	seenWarnings := make(map[string]struct{})
 	links := make([]ExternalLink, 0)
 	truncated := false
-	for _, dataType := range []string{"pullrequest", "repository"} {
+	for _, target := range targets {
+		if target.ApplicationType == "" {
+			continue
+		}
 		query := url.Values{}
 		query.Set("issueId", strings.TrimSpace(issue.ID))
-		query.Set("applicationType", strings.TrimSpace(appType))
-		query.Set("dataType", dataType)
+		query.Set("applicationType", target.ApplicationType)
+		query.Set("dataType", target.DataType)
 		var response devStatusResponse
 		if err := c.doJSON(ctx, http.MethodGet, jiraDevStatusEndpoint, query, nil, &response); err != nil {
-			if warning, degraded := devStatusWarningFromError(err); degraded {
-				recordWarning(result, warning)
-				return nil, true, nil
+			if warning, disable, degraded := devStatusWarningFromError(issue.ID, err); degraded {
+				warnKey := warning.Reason + "\x00" + warning.ProviderID
+				if _, dup := seenWarnings[warnKey]; !dup {
+					seenWarnings[warnKey] = struct{}{}
+					recordWarning(result, warning)
+				}
+				if disable {
+					if truncated {
+						recordTruncationWarning(result, "dev_status", issue.ID, len(links), limit)
+					}
+					return links, true, nil
+				}
+				continue
 			}
 			return nil, false, err
 		}
@@ -112,19 +157,111 @@ func (c HTTPClient) issueDevStatus(
 	return links, false, nil
 }
 
-func devStatusWarningFromError(err error) (MetadataWarning, bool) {
-	if warning, ok := metadataWarningFromError("dev_status", "", err); ok {
-		return warning, true
+func (c HTTPClient) devStatusTargets(
+	ctx context.Context,
+	issue Issue,
+	appType string,
+	result *CollectionResult,
+) ([]devStatusTarget, bool, error) {
+	if configured := strings.TrimSpace(appType); configured != "" {
+		return []devStatusTarget{
+			{DataType: "pullrequest", ApplicationType: configured},
+			{DataType: "repository", ApplicationType: configured},
+		}, false, nil
+	}
+	query := url.Values{}
+	query.Set("issueId", strings.TrimSpace(issue.ID))
+	var summaryResp devStatusSummaryResponse
+	if err := c.doJSON(ctx, http.MethodGet, jiraDevStatusSummaryEndpoint, query, nil, &summaryResp); err != nil {
+		if warning, disableClaim, degraded := devStatusWarningFromError(issue.ID, err); degraded {
+			recordWarning(result, warning)
+			return nil, disableClaim, nil
+		}
+		return nil, false, err
+	}
+	result.Stats.DevStatusPages++
+	prApps := activeDevStatusAppTypes(
+		summaryResp.Summary.PullRequest.ByInstanceType,
+		summaryResp.Summary.Branch.ByInstanceType,
+	)
+	repoApps := activeDevStatusAppTypes(summaryResp.Summary.Repository.ByInstanceType)
+	targets := make([]devStatusTarget, 0, len(prApps)+len(repoApps))
+	for _, app := range prApps {
+		targets = append(targets, devStatusTarget{DataType: "pullrequest", ApplicationType: app})
+	}
+	for _, app := range repoApps {
+		targets = append(targets, devStatusTarget{DataType: "repository", ApplicationType: app})
+	}
+	return targets, false, nil
+}
+
+func activeDevStatusAppTypes(maps ...map[string]devStatusSummaryBucket) []string {
+	seen := make(map[string]struct{})
+	var types []string
+	for _, byType := range maps {
+		for appType, bucket := range byType {
+			trimmed := strings.TrimSpace(appType)
+			if trimmed == "" || bucket.Count <= 0 {
+				continue
+			}
+			if _, ok := seen[trimmed]; ok {
+				continue
+			}
+			seen[trimmed] = struct{}{}
+			types = append(types, trimmed)
+		}
+	}
+	sort.Strings(types)
+	return types
+}
+
+// devStatusWarningFromError classifies degradable dev-status errors.
+// Only 400 (unsupported endpoint) and 401 (unauthenticated) disable dev-status
+// for the entire claim; 403, 404, and 410 are scoped per-issue warnings so one
+// restricted or archived issue never disables dev-status for other issues.
+func devStatusWarningFromError(issueID string, err error) (MetadataWarning, bool, bool) {
+	if errors.Is(err, ErrArchivedIssue) {
+		return MetadataWarning{
+			MetadataType: "dev_status",
+			Reason:       "archived",
+			FailureClass: string(FailureArchived),
+			ProviderID:   strings.TrimSpace(issueID),
+		}, false, true
 	}
 	var jiraErr JiraError
-	if errors.As(err, &jiraErr) && jiraErr.StatusCode == http.StatusBadRequest {
+	if !errors.As(err, &jiraErr) {
+		return MetadataWarning{}, false, false
+	}
+	switch jiraErr.StatusCode {
+	case http.StatusBadRequest:
 		return MetadataWarning{
 			MetadataType: "dev_status",
 			Reason:       "unsupported",
 			FailureClass: string(FailureTerminal),
-		}, true
+		}, true, true
+	case http.StatusUnauthorized:
+		return MetadataWarning{
+			MetadataType: "dev_status",
+			Reason:       "permission_hidden",
+			FailureClass: string(FailurePermissionHidden),
+		}, true, true
+	case http.StatusForbidden:
+		return MetadataWarning{
+			MetadataType: "dev_status",
+			Reason:       "permission_hidden",
+			FailureClass: string(FailurePermissionHidden),
+			ProviderID:   strings.TrimSpace(issueID),
+		}, false, true
+	case http.StatusNotFound:
+		return MetadataWarning{
+			MetadataType: "dev_status",
+			Reason:       "unsupported",
+			FailureClass: string(FailureDeleted),
+			ProviderID:   strings.TrimSpace(issueID),
+		}, false, true
+	default:
+		return MetadataWarning{}, false, false
 	}
-	return MetadataWarning{}, false
 }
 
 func devStatusLinksFromDetail(issue Issue, app LinkApplication, detail devStatusDetail) []ExternalLink {
@@ -133,9 +270,9 @@ func devStatusLinksFromDetail(issue Issue, app LinkApplication, detail devStatus
 	var links []ExternalLink
 	for _, pr := range detail.PullRequests {
 		rawURL := strings.TrimSpace(pr.URL)
-		sanitizedPR := sanitizeURL(rawURL)
+		sanitizedPR, urlRedacted := sanitizeURLWithRedaction(rawURL)
 		repoURL := sanitizeURL(firstNonBlank(pr.RepositoryURL, pr.Source.Repository.URL))
-		branchName := firstNonBlank(pr.Source.Branch, pr.Source.Name)
+		branchName := scrubEmails(firstNonBlank(pr.Source.Branch, pr.Source.Name))
 		keyPart := firstNonBlank(sanitizedPR, strings.TrimSpace(pr.ID))
 		if keyPart == "" {
 			continue
@@ -146,9 +283,9 @@ func devStatusLinksFromDetail(issue Issue, app LinkApplication, detail devStatus
 			IssueKey:             issueKey,
 			Application:          app,
 			Relationship:         "pull_request",
-			Object:               LinkObject{URL: sanitizedPR, Title: strings.TrimSpace(pr.Name)},
+			Object:               LinkObject{URL: sanitizedPR, Title: scrubEmails(strings.TrimSpace(pr.Name))},
 			URLFingerprint:       urlFingerprint(sanitizedPR),
-			URLRedacted:          rawURL != "" && sanitizedPR != rawURL,
+			URLRedacted:          urlRedacted,
 			ProviderSupportState: devStatusSupportState(app, sanitizedPR),
 			BranchName:           branchName,
 			PullRequestURL:       sanitizedPR,
@@ -157,9 +294,9 @@ func devStatusLinksFromDetail(issue Issue, app LinkApplication, detail devStatus
 		})
 	}
 	for _, branch := range detail.Branches {
-		branchName := firstNonBlank(branch.Name, branch.Branch)
+		branchName := scrubEmails(firstNonBlank(branch.Name, branch.Branch))
 		rawURL := strings.TrimSpace(branch.URL)
-		sanitizedBranchURL := sanitizeURL(rawURL)
+		sanitizedBranchURL, urlRedacted := sanitizeURLWithRedaction(rawURL)
 		repoURL := sanitizeURL(branch.Repository.URL)
 		keyPart := firstNonBlank(sanitizedBranchURL, repoURL+":"+branchName, branchName)
 		if keyPart == "" || keyPart == ":" {
@@ -173,7 +310,7 @@ func devStatusLinksFromDetail(issue Issue, app LinkApplication, detail devStatus
 			Relationship:         "branch",
 			Object:               LinkObject{URL: sanitizedBranchURL, Title: branchName},
 			URLFingerprint:       urlFingerprint(sanitizedBranchURL),
-			URLRedacted:          rawURL != "" && sanitizedBranchURL != rawURL,
+			URLRedacted:          urlRedacted,
 			ProviderSupportState: "supported_provider",
 			BranchName:           branchName,
 			RepositoryURL:        repoURL,
@@ -189,7 +326,7 @@ func devStatusLinksFromDetail(issue Issue, app LinkApplication, detail devStatus
 				IssueKey:             issueKey,
 				Application:          app,
 				Relationship:         "repository",
-				Object:               LinkObject{URL: repoURL, Title: strings.TrimSpace(repo.Name)},
+				Object:               LinkObject{URL: repoURL, Title: scrubEmails(strings.TrimSpace(repo.Name))},
 				URLFingerprint:       urlFingerprint(repoURL),
 				ProviderSupportState: "supported_provider",
 				RepositoryURL:        repoURL,
@@ -200,7 +337,7 @@ func devStatusLinksFromDetail(issue Issue, app LinkApplication, detail devStatus
 		for _, commit := range repo.Commits {
 			commitSHA := strings.TrimSpace(commit.ID)
 			rawURL := strings.TrimSpace(commit.URL)
-			sanitizedCommitURL := sanitizeURL(rawURL)
+			sanitizedCommitURL, urlRedacted := sanitizeURLWithRedaction(rawURL)
 			keyPart := firstNonBlank(commitSHA, sanitizedCommitURL)
 			if keyPart == "" {
 				continue
@@ -213,7 +350,7 @@ func devStatusLinksFromDetail(issue Issue, app LinkApplication, detail devStatus
 				Relationship:         "commit",
 				Object:               LinkObject{URL: sanitizedCommitURL, Title: strings.TrimSpace(commit.DisplayID)},
 				URLFingerprint:       urlFingerprint(sanitizedCommitURL),
-				URLRedacted:          rawURL != "" && sanitizedCommitURL != rawURL,
+				URLRedacted:          urlRedacted,
 				ProviderSupportState: "supported_provider",
 				CommitSHA:            commitSHA,
 				RepositoryURL:        repoURL,

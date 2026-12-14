@@ -30,7 +30,7 @@ func buildProjectMetadataFact(ctx FactContext, project ProjectMetadata) (sdk.Fac
 		"project_key": projectKey,
 	})
 	payload := metadataBasePayload(ctx)
-	projectName := strings.TrimSpace(project.Name)
+	projectName := scrubEmails(strings.TrimSpace(project.Name))
 	selfURL := sanitizeURL(project.Self)
 	nameFingerprint := textFingerprint(projectName)
 	categoryNameFingerprint := textFingerprint(project.CategoryName)
