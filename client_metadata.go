@@ -172,8 +172,10 @@ func (c HTTPClient) collectProjects(ctx context.Context, limit int, result *Coll
 			return c.recordMetadataEndpointError(result, "project", "", err)
 		}
 		result.Stats.MetadataPages++
+		droppedOnPage := false
 		for _, raw := range response.Values {
 			if len(result.Projects) >= limit {
+				droppedOnPage = true
 				break
 			}
 			result.Stats.MetadataObjectsScanned++
@@ -188,13 +190,20 @@ func (c HTTPClient) collectProjects(ctx context.Context, limit int, result *Coll
 				Style:           strings.TrimSpace(raw.Style),
 				Archived:        raw.Archived,
 				Deleted:         raw.Deleted,
-				Self:            strings.TrimSpace(raw.Self),
+				Self:            sanitizeURL(raw.Self),
 				LastIssueUpdate: parseJiraTime(raw.Insight.LastIssueUpdateTime),
 				IssueCount:      raw.Insight.TotalIssueCount,
 			})
 			result.Stats.MetadataObjectsEmitted++
 		}
-		if !metadataHasMore(response.metadataPageInfo, len(response.Values)) {
+		hasMore := metadataHasMore(response.metadataPageInfo, len(response.Values))
+		if len(result.Projects) >= limit {
+			if droppedOnPage || hasMore {
+				recordTruncationWarning(result, "project", "", len(result.Projects), limit)
+			}
+			break
+		}
+		if !hasMore {
 			break
 		}
 		startAt = metadataNextStart(response.metadataPageInfo, len(response.Values))
@@ -203,13 +212,14 @@ func (c HTTPClient) collectProjects(ctx context.Context, limit int, result *Coll
 }
 
 func (c HTTPClient) collectIssueTypes(ctx context.Context, limit int, result *CollectionResult) error {
-	for _, project := range result.Projects {
-		if len(result.IssueTypes) >= limit {
-			break
-		}
+	for i, project := range result.Projects {
 		projectID := strings.TrimSpace(project.ID)
 		if projectID == "" {
 			continue
+		}
+		if len(result.IssueTypes) >= limit {
+			recordTruncationWarning(result, "issue_type", "", len(result.IssueTypes), limit)
+			break
 		}
 		query := url.Values{}
 		query.Set("projectId", projectID)
@@ -221,8 +231,10 @@ func (c HTTPClient) collectIssueTypes(ctx context.Context, limit int, result *Co
 			continue
 		}
 		result.Stats.MetadataPages++
+		droppedOnPage := false
 		for _, raw := range response {
 			if len(result.IssueTypes) >= limit {
+				droppedOnPage = true
 				break
 			}
 			result.Stats.MetadataObjectsScanned++
@@ -244,8 +256,25 @@ func (c HTTPClient) collectIssueTypes(ctx context.Context, limit int, result *Co
 			})
 			result.Stats.MetadataObjectsEmitted++
 		}
+		if droppedOnPage {
+			recordTruncationWarning(result, "issue_type", projectID, len(result.IssueTypes), limit)
+			break
+		}
+		if len(result.IssueTypes) >= limit && hasRemainingProjectID(result.Projects[i+1:]) {
+			recordTruncationWarning(result, "issue_type", "", len(result.IssueTypes), limit)
+			break
+		}
 	}
 	return nil
+}
+
+func hasRemainingProjectID(projects []ProjectMetadata) bool {
+	for _, project := range projects {
+		if strings.TrimSpace(project.ID) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (c HTTPClient) collectStatuses(ctx context.Context, limit int, result *CollectionResult) error {
@@ -257,8 +286,10 @@ func (c HTTPClient) collectStatuses(ctx context.Context, limit int, result *Coll
 			return c.recordMetadataEndpointError(result, "status", "", err)
 		}
 		result.Stats.MetadataPages++
+		droppedOnPage := false
 		for _, raw := range response.Values {
 			if len(result.Statuses) >= limit {
+				droppedOnPage = true
 				break
 			}
 			result.Stats.MetadataObjectsScanned++
@@ -276,7 +307,14 @@ func (c HTTPClient) collectStatuses(ctx context.Context, limit int, result *Coll
 			})
 			result.Stats.MetadataObjectsEmitted++
 		}
-		if !metadataHasMore(response.metadataPageInfo, len(response.Values)) {
+		hasMore := metadataHasMore(response.metadataPageInfo, len(response.Values))
+		if len(result.Statuses) >= limit {
+			if droppedOnPage || hasMore {
+				recordTruncationWarning(result, "status", "", len(result.Statuses), limit)
+			}
+			break
+		}
+		if !hasMore {
 			break
 		}
 		startAt = metadataNextStart(response.metadataPageInfo, len(response.Values))
@@ -293,8 +331,10 @@ func (c HTTPClient) collectFields(ctx context.Context, limit int, result *Collec
 			return c.recordMetadataEndpointError(result, "field", "", err)
 		}
 		result.Stats.MetadataPages++
+		droppedOnPage := false
 		for _, raw := range response.Values {
 			if len(result.Fields) >= limit {
+				droppedOnPage = true
 				break
 			}
 			result.Stats.MetadataObjectsScanned++
@@ -314,7 +354,14 @@ func (c HTTPClient) collectFields(ctx context.Context, limit int, result *Collec
 			})
 			result.Stats.MetadataObjectsEmitted++
 		}
-		if !metadataHasMore(response.metadataPageInfo, len(response.Values)) {
+		hasMore := metadataHasMore(response.metadataPageInfo, len(response.Values))
+		if len(result.Fields) >= limit {
+			if droppedOnPage || hasMore {
+				recordTruncationWarning(result, "field", "", len(result.Fields), limit)
+			}
+			break
+		}
+		if !hasMore {
 			break
 		}
 		startAt = metadataNextStart(response.metadataPageInfo, len(response.Values))
@@ -334,8 +381,10 @@ func (c HTTPClient) collectWorkflows(ctx context.Context, limit int, result *Col
 			break
 		}
 		result.Stats.MetadataPages++
+		droppedOnPage := false
 		for _, raw := range response.Values {
 			if len(result.Workflows) >= limit {
+				droppedOnPage = true
 				break
 			}
 			result.Stats.MetadataObjectsScanned++
@@ -343,7 +392,14 @@ func (c HTTPClient) collectWorkflows(ctx context.Context, limit int, result *Col
 			result.Workflows = append(result.Workflows, workflowMetadata(raw))
 			result.Stats.MetadataObjectsEmitted++
 		}
-		if !metadataHasMore(response.metadataPageInfo, len(response.Values)) {
+		hasMore := metadataHasMore(response.metadataPageInfo, len(response.Values))
+		if len(result.Workflows) >= limit {
+			if droppedOnPage || hasMore {
+				recordTruncationWarning(result, "workflow", "", len(result.Workflows), limit)
+			}
+			break
+		}
+		if !hasMore {
 			break
 		}
 		startAt = metadataNextStart(response.metadataPageInfo, len(response.Values))

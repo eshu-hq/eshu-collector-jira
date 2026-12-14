@@ -13,14 +13,19 @@
 // pre-release and holds no producer authority until its reviewed cutover.
 //
 // Boundary: this package imports only the published SDK modules
-// (sdk/go/collector, sdk/go/factschema), the standard library, and its own
-// internal helpers. It never imports go/internal, another collector
-// implementation, or any core Postgres, graph, queue, or lease handle; the
-// import-boundary test enforces this. The host, not this package, builds the
-// core fact envelope, validates the result, and owns claims and commits.
+// (github.com/eshu-hq/eshu-sdk/collector, github.com/eshu-hq/eshu-sdk/factschema),
+// the standard library, and its own internal helpers. It never imports
+// go/internal, another collector implementation, or any core Postgres, graph,
+// queue, or lease handle; the import-boundary test enforces this. The host,
+// not this package, builds the core fact envelope, validates the result, and
+// owns claims and commits.
 //
-// Evidence is redacted before emission: summaries, display names, account
-// IDs, URLs, and titles are replaced by presence flags and fingerprints.
-// Credentials are read from environment variables named in the activation
-// config and never enter facts, source URIs, logs, or statuses.
+// Structural work-item metadata (summaries, project names, priorities, labels,
+// components, fix versions, epics/parents, subtasks, issue links, sprints,
+// sanitized URLs, and dev-status pull-request/commit/branch links) is emitted
+// in plaintext with credentials and sensitive query parameters stripped from
+// every URL. Personal user identities (display names, account IDs, and email
+// addresses) are omitted/redacted before emission. Credentials are read from
+// environment variables named in the activation config and never enter facts,
+// source URIs, logs, or statuses.
 package collector

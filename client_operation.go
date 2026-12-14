@@ -18,7 +18,7 @@ import (
 // stamping path.
 func jiraStatusErrorWithOperation(response *http.Response, operation string) error {
 	err := jiraStatusError(response)
-	if err == nil || operation == "" {
+	if operation == "" {
 		return err
 	}
 	if errors.Is(err, ErrArchivedIssue) {
@@ -52,6 +52,8 @@ func jiraOperationForEndpoint(endpoint string) string {
 		return "list_fields"
 	case jiraWorkflowsEndpoint:
 		return "list_workflows"
+	case jiraDevStatusEndpoint:
+		return "read_dev_status"
 	}
 	if strings.HasPrefix(endpoint, jiraIssueEndpointPrefix+"/") {
 		switch {

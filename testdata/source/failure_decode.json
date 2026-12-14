@@ -386,6 +386,81 @@
       },
       "status": 200
     },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=10001": {
+      "body": {
+        "detail": [
+          {
+            "_instance": {
+              "name": "GitHub",
+              "type": "GitHub"
+            },
+            "pullRequests": [
+              {
+                "id": "#42",
+                "name": "Fix deploy rollout",
+                "repositoryUrl": "https://github.com/Eshu-HQ/Eshu",
+                "source": {
+                  "branch": "fix/deploy-rollout"
+                },
+                "status": "OPEN",
+                "url": "https://github.com/Eshu-HQ/Eshu/pull/42?token=devleak#diff"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=10002": {
+      "body": {
+        "detail": []
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=10003": {
+      "body": {
+        "detail": []
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=10001": {
+      "body": {
+        "detail": [
+          {
+            "_instance": {
+              "name": "GitHub",
+              "type": "GitHub"
+            },
+            "repositories": [
+              {
+                "commits": [
+                  {
+                    "displayId": "0123456",
+                    "id": "0123456789abcdef0123456789abcdef01234567",
+                    "url": "https://github.com/Eshu-HQ/Eshu/commit/0123456789abcdef0123456789abcdef01234567?token=devleak"
+                  }
+                ],
+                "name": "Eshu",
+                "url": "https://github.com/Eshu-HQ/Eshu"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=10002": {
+      "body": {
+        "detail": []
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=10003": {
+      "body": {
+        "detail": []
+      },
+      "status": 200
+    },
     "POST /rest/api/3/search/jql#": {
       "body": {
         "issues": "not-a-list"

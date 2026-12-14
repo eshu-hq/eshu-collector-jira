@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-collector-jira/internal/stableid"
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 func testFactContext() FactContext {
@@ -82,14 +82,15 @@ func TestBuildersRejectUnidentifiableEvidence(t *testing.T) {
 	}
 }
 
-func TestRecordPayloadCarriesPresenceFlagsNotContent(t *testing.T) {
+func TestRecordPayloadCarriesPlaintextMetadataAndRedactsPeople(t *testing.T) {
 	t.Parallel()
 
 	issue := Issue{
-		ID: "10001", Key: "ESHU-1", Summary: "Private launch plan",
-		Project:  Reference{ID: "10000", Key: "ESHU", Name: "Secret Project"},
+		ID: "10001", Key: "ESHU-1", Summary: "Rotate ingress certificate",
+		Project:  Reference{ID: "10000", Key: "ESHU", Name: "Operations Platform"},
 		Assignee: Reference{AccountID: "acct-9", DisplayName: "Pat Q"}, Reporter: Reference{},
-		Self: "https://example.atlassian.net/rest/api/3/issue/10001?token=zzz", BrowseURL: "https://example.atlassian.net/browse/ESHU-1",
+		Self:      "https://example.atlassian.net/rest/api/3/issue/10001?token=zzz",
+		BrowseURL: "https://example.atlassian.net/browse/ESHU-1?api_key=secret#frag",
 		CreatedAt: time.Date(2026, 9, 1, 10, 0, 0, 0, time.FixedZone("x", 3600)),
 	}
 	fact, err := buildRecordFact(testFactContext(), issue)
@@ -97,7 +98,19 @@ func TestRecordPayloadCarriesPresenceFlagsNotContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := fact.Payload
-	for _, key := range []string{"summary", "project_name", "assignee_account_id", "assignee_display_name", "reporter_account_id", "self_url", "source_url"} {
+	if payload["summary"] != "Rotate ingress certificate" {
+		t.Errorf("summary = %v, want plaintext summary", payload["summary"])
+	}
+	if payload["project_name"] != "Operations Platform" {
+		t.Errorf("project_name = %v, want plaintext project_name", payload["project_name"])
+	}
+	if payload["self_url"] != "https://example.atlassian.net/rest/api/3/issue/10001" {
+		t.Errorf("self_url = %v, want sanitized self_url", payload["self_url"])
+	}
+	if payload["source_url"] != "https://example.atlassian.net/browse/ESHU-1" {
+		t.Errorf("source_url = %v, want sanitized source_url", payload["source_url"])
+	}
+	for _, key := range []string{"assignee_account_id", "assignee_display_name", "reporter_account_id", "reporter_display_name"} {
 		if payload[key] != "" {
 			t.Errorf("payload[%s] = %v, want blanked", key, payload[key])
 		}
@@ -131,8 +144,8 @@ func TestRedactionsNameOnlyFieldsTheSourceHeld(t *testing.T) {
 		}
 		got = append(got, redaction.Field)
 	}
-	// source_url is redacted too: with no browse URL on the issue it falls back to the site URL.
-	want := []string{"assignee_account_id", "assignee_display_name", "source_url", "summary"}
+	// Only person-identifying fields remain redacted on work_item.record.
+	want := []string{"assignee_account_id", "assignee_display_name"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("redacted fields = %v, want %v (sorted, only what the source held)", got, want)
 	}
@@ -140,10 +153,8 @@ func TestRedactionsNameOnlyFieldsTheSourceHeld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// With no browse or self URL the source URL falls back to the site URL,
-	// which is blanked like any other URL; nothing else was held.
-	if len(bare.Redactions) != 1 || bare.Redactions[0].Field != "source_url" {
-		t.Fatalf("an issue with no private fields redacted %+v, want only source_url", bare.Redactions)
+	if len(bare.Redactions) != 0 {
+		t.Fatalf("an issue with no redacted person fields recorded %+v, want none", bare.Redactions)
 	}
 	transition, err := buildTransitionFact(testFactContext(), Transition{ID: "1", IssueID: "1", Field: "assignee", From: "a", To: "b", ValueRedacted: true, Author: Reference{AccountID: "x"}})
 	if err != nil {

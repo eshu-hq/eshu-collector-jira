@@ -16,9 +16,10 @@ your file with the example side by side.
 | `site_id`, `base_url` | Jira site host and web address, for example `example.atlassian.net` and `https://example.atlassian.net` |
 | `email_env`, `token_env` | Names of environment variables that hold the login email and API token |
 | `jql` or `jql_env` | The JQL search text itself, or the name of a variable that holds it. Exactly one is required |
-| `issue_limit`, `updated_lookback` | Most issues per claim, and how far back to look for changes (for example `24h`) |
-| `changelog_limit`, `remote_link_limit` | Most history items and remote links to read per issue |
-| `metadata_limit` | Most site-detail records to read |
+| `issue_limit`, `updated_lookback` | Most issues per claim (default 50, max 5000), and how far back to look for changes (for example `24h`) |
+| `changelog_limit`, `remote_link_limit` | Most history items and remote/dev-status links to read per issue (default 50, max 1000) |
+| `metadata_limit` | Most site-detail records to read per metadata endpoint (default 100, max 2000) |
+| `include_dev_status`, `dev_status_application_type` | Query Jira dev-status PR/commit/branch links (enabled by default, degrades with a warning if unavailable); optionally filter by provider application type |
 | `allow_empty_successor` | Leave it `false`; `true` is refused for now, as explained below |
 | `limits.*` | Size and time caps for one claim, covered in the limits section |
 
@@ -77,13 +78,11 @@ site.
 ## Versions it builds against
 
 These are exact, straight from `go.mod`. Please don't substitute
-another SDK line. Note where the SDK lives: both modules are
-`github.com/eshu-hq/eshu/sdk/go/*` at `v0.2.0`, so they come from the
-Eshu core repo, not from `eshu-sdk`.
+another SDK line. Both SDK modules come from `github.com/eshu-hq/eshu-sdk`.
 
 | Module | Version |
 | --- | --- |
-| Go | `1.26.11` |
-| `github.com/eshu-hq/eshu/sdk/go/collector` | `v0.2.0` |
-| `github.com/eshu-hq/eshu/sdk/go/factschema` | `v0.2.0` |
+| Go | `1.26.12` |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.2.0-rc.4` |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.1.0-rc.25` |
 | `gopkg.in/yaml.v3` | `v3.0.1` |

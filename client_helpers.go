@@ -3,7 +3,12 @@
 
 package collector
 
-import "strings"
+import (
+	"bytes"
+	"encoding/json"
+	"strconv"
+	"strings"
+)
 
 func jiraSearchFields() []string {
 	return []string{
@@ -16,6 +21,16 @@ func jiraSearchFields() []string {
 		"project",
 		"assignee",
 		"reporter",
+		"priority",
+		"resolution",
+		"labels",
+		"components",
+		"fixVersions",
+		"parent",
+		"subtasks",
+		"issuelinks",
+		"sprint",
+		"customfield_10020",
 	}
 }
 
@@ -40,6 +55,18 @@ func changelogPaginationPresent(response changelogResponse) bool {
 	return response.IsLast || response.Total > 0 || response.MaxResults > 0 || response.StartAt > 0
 }
 
+func changelogHasMore(response changelogResponse) bool {
+	if !changelogPaginationPresent(response) || response.IsLast || len(response.Values) == 0 {
+		return false
+	}
+	pageSize := response.MaxResults
+	if pageSize <= 0 {
+		pageSize = len(response.Values)
+	}
+	nextStart := response.StartAt + pageSize
+	return response.Total <= 0 || nextStart < response.Total
+}
+
 func remoteLinkProviderSupportState(application LinkApplication, rawURL string) string {
 	value := strings.ToLower(firstNonBlank(application.Type, application.Name, rawURL))
 	switch {
@@ -50,4 +77,195 @@ func remoteLinkProviderSupportState(application LinkApplication, rawURL string) 
 	default:
 		return "unsupported_provider"
 	}
+}
+
+func cleanStrings(values []string) []string {
+	var out []string
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+func extractReferenceNames(refs []Reference) []string {
+	var out []string
+	for _, ref := range refs {
+		if name := strings.TrimSpace(ref.Name); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func extractReferenceKeys(refs []Reference) []string {
+	var out []string
+	for _, ref := range refs {
+		if key := strings.TrimSpace(ref.Key); key != "" {
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
+func extractParentAndEpic(fields issueFields) (string, string) {
+	parentKey := ""
+	epicKey := ""
+	if fields.Parent != nil {
+		parentKey = strings.TrimSpace(fields.Parent.Key)
+		if parentKey != "" && isEpicIssueType(fields.Parent.Fields.IssueType) {
+			epicKey = parentKey
+		}
+	}
+	if epicKey == "" && fields.Epic != nil {
+		epicKey = strings.TrimSpace(fields.Epic.Key)
+	}
+	if epicKey == "" {
+		epicKey = strings.TrimSpace(fields.EpicLink)
+	}
+	return parentKey, epicKey
+}
+
+func isEpicIssueType(issueType rawIssueTypeRef) bool {
+	return strings.EqualFold(strings.TrimSpace(issueType.Name), "epic") || issueType.HierarchyLevel == 1
+}
+
+func extractIssueLinks(rawLinks []rawIssueLink) []IssueLink {
+	if len(rawLinks) == 0 {
+		return nil
+	}
+	var links []IssueLink
+	for _, raw := range rawLinks {
+		if raw.OutwardIssue != nil {
+			if key := strings.TrimSpace(raw.OutwardIssue.Key); key != "" {
+				links = append(links, IssueLink{
+					LinkType:          firstNonBlank(raw.Type.Name, raw.Type.Outward),
+					Direction:         "outward",
+					TargetWorkItemKey: key,
+					TargetSummary:     strings.TrimSpace(raw.OutwardIssue.Fields.Summary),
+				})
+			}
+		}
+		if raw.InwardIssue != nil {
+			if key := strings.TrimSpace(raw.InwardIssue.Key); key != "" {
+				links = append(links, IssueLink{
+					LinkType:          firstNonBlank(raw.Type.Name, raw.Type.Inward),
+					Direction:         "inward",
+					TargetWorkItemKey: key,
+					TargetSummary:     strings.TrimSpace(raw.InwardIssue.Fields.Summary),
+				})
+			}
+		}
+	}
+	return links
+}
+
+type rawSprint struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+func extractSprint(sprintRaw, customRaw json.RawMessage) (string, string) {
+	sprints := parseRawSprints(sprintRaw)
+	sprints = append(sprints, parseRawSprints(customRaw)...)
+	if len(sprints) == 0 {
+		return "", ""
+	}
+	best := sprints[0]
+	for _, candidate := range sprints[1:] {
+		if sprintPreferred(candidate, best) {
+			best = candidate
+		}
+	}
+	return strings.TrimSpace(best.Name), strings.ToLower(strings.TrimSpace(best.State))
+}
+
+func sprintPreferred(candidate, current rawSprint) bool {
+	candRank := sprintStateRank(candidate.State)
+	currRank := sprintStateRank(current.State)
+	if candRank != currRank {
+		return candRank > currRank
+	}
+	if candidate.ID != current.ID {
+		return candidate.ID > current.ID
+	}
+	return true
+}
+
+func sprintStateRank(state string) int {
+	switch strings.ToLower(strings.TrimSpace(state)) {
+	case "active":
+		return 3
+	case "future":
+		return 2
+	case "closed":
+		return 1
+	default:
+		return 0
+	}
+}
+
+func parseRawSprints(raw json.RawMessage) []rawSprint {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil
+	}
+	switch trimmed[0] {
+	case '{':
+		var one rawSprint
+		if err := json.Unmarshal(trimmed, &one); err == nil && strings.TrimSpace(one.Name) != "" {
+			return []rawSprint{one}
+		}
+	case '[':
+		var items []json.RawMessage
+		if err := json.Unmarshal(trimmed, &items); err != nil {
+			return nil
+		}
+		var out []rawSprint
+		for _, item := range items {
+			out = append(out, parseRawSprints(item)...)
+		}
+		return out
+	case '"':
+		var legacy string
+		if err := json.Unmarshal(trimmed, &legacy); err == nil {
+			if parsed, ok := parseLegacySprintString(legacy); ok {
+				return []rawSprint{parsed}
+			}
+		}
+	}
+	return nil
+}
+
+// parseLegacySprintString parses Jira GreenHopper serialized sprint strings of
+// the form "com.atlassian.greenhopper.service.sprint.Sprint@...[id=42,state=ACTIVE,name=Sprint 42,...]".
+func parseLegacySprintString(raw string) (rawSprint, bool) {
+	start := strings.IndexByte(raw, '[')
+	end := strings.LastIndexByte(raw, ']')
+	if start < 0 || end <= start {
+		return rawSprint{}, false
+	}
+	var parsed rawSprint
+	for _, part := range strings.Split(raw[start+1:end], ",") {
+		key, value, ok := strings.Cut(part, "=")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(key) {
+		case "id":
+			if id, err := strconv.Atoi(strings.TrimSpace(value)); err == nil {
+				parsed.ID = id
+			}
+		case "name":
+			parsed.Name = strings.TrimSpace(value)
+		case "state":
+			parsed.State = strings.TrimSpace(value)
+		}
+	}
+	if parsed.Name == "" {
+		return rawSprint{}, false
+	}
+	return parsed, true
 }

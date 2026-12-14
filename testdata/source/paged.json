@@ -189,6 +189,30 @@
       },
       "status": 200
     },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=10001": {
+      "body": {
+        "detail": []
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=10002": {
+      "body": {
+        "detail": []
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=10001": {
+      "body": {
+        "detail": []
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=10002": {
+      "body": {
+        "detail": []
+      },
+      "status": 200
+    },
     "POST /rest/api/3/search/jql#": {
       "body": {
         "isLast": false,

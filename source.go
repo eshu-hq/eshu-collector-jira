@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 const (
@@ -117,7 +117,7 @@ func (h Handler) Handle(ctx context.Context, request Request) sdk.Result {
 		return failureResult(claim, started, failure, latency)
 	}
 	collected.Stats.StaleWindows += windowStaleness(window, started, settings.Target.UpdatedLookback)
-	return h.completeResult(claim, settings, window, collected, started)
+	return h.completeResult(claim, settings, collected, started)
 }
 
 // clampedDeadlineTimeout returns how long the collector may work on a claim:
@@ -190,7 +190,6 @@ func windowStaleness(window CollectionWindow, startedAt time.Time, lookback time
 func (h Handler) completeResult(
 	claim sdk.Claim,
 	settings Settings,
-	window CollectionWindow,
 	collected CollectionResult,
 	started time.Time,
 ) sdk.Result {
@@ -211,8 +210,8 @@ func (h Handler) completeResult(
 		h.logFailure(claim, FailureInvalidEvidence, "", 0, collected.Stats)
 		return budgetResult(claim, started, FailureInvalidEvidence)
 	}
-	hint := freshnessHint(window, collected, built)
 	facts := dedupeFacts(built)
+	hint := freshnessHint(collected, facts)
 	if class := checkBudgets(facts, settings.Limits); class != "" {
 		h.logFailure(claim, class, "", 0, collected.Stats)
 		return budgetResult(claim, started, class)

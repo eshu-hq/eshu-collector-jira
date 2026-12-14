@@ -11,6 +11,30 @@ import (
 	"strings"
 )
 
+func recordWarning(result *CollectionResult, warning MetadataWarning) {
+	result.MetadataWarnings = append(result.MetadataWarnings, warning)
+	result.Stats.MetadataObjectsEmitted++
+	switch warning.Reason {
+	case "permission_hidden":
+		result.Stats.PermissionHiddenMetadata++
+	case "unsupported":
+		result.Stats.UnsupportedMetadata++
+	case "truncated":
+		result.Stats.TruncatedEndpoints++
+	}
+}
+
+func recordTruncationWarning(result *CollectionResult, metadataType, providerID string, observedCount, limit int) {
+	recordWarning(result, MetadataWarning{
+		MetadataType:  metadataType,
+		Reason:        "truncated",
+		ProviderID:    strings.TrimSpace(providerID),
+		Truncated:     true,
+		ObservedCount: observedCount,
+		Limit:         limit,
+	})
+}
+
 func (c HTTPClient) recordMetadataEndpointError(
 	result *CollectionResult,
 	metadataType string,
@@ -21,14 +45,7 @@ func (c HTTPClient) recordMetadataEndpointError(
 	if !ok {
 		return err
 	}
-	result.MetadataWarnings = append(result.MetadataWarnings, warning)
-	result.Stats.MetadataObjectsEmitted++
-	switch warning.Reason {
-	case "permission_hidden":
-		result.Stats.PermissionHiddenMetadata++
-	case "unsupported":
-		result.Stats.UnsupportedMetadata++
-	}
+	recordWarning(result, warning)
 	return nil
 }
 
@@ -68,7 +85,7 @@ func metadataWarningFromError(metadataType string, providerID string, err error)
 func metadataPageQuery(startAt int, remaining int) url.Values {
 	query := url.Values{}
 	query.Set("startAt", strconv.Itoa(startAt))
-	query.Set("maxResults", strconv.Itoa(min(remaining, maxMetadataLimit)))
+	query.Set("maxResults", strconv.Itoa(min(remaining, jiraMetadataPageSize)))
 	return query
 }
 
@@ -139,7 +156,7 @@ func workflowMetadata(raw rawWorkflowMetadata) WorkflowMetadata {
 }
 
 func projectRedactionCount(raw rawProjectMetadata) int {
-	return metadataRedactionCount(raw.Name, raw.ProjectCategory.Name, raw.Self)
+	return metadataRedactionCount(raw.ProjectCategory.Name)
 }
 
 func issueTypeRedactionCount(raw rawIssueTypeMetadata) int {

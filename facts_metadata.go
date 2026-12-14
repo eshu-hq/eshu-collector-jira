@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-collector-jira/internal/stableid"
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 // buildProjectMetadataFact converts one Jira project definition into
@@ -30,13 +30,15 @@ func buildProjectMetadataFact(ctx FactContext, project ProjectMetadata) (sdk.Fac
 		"project_key": projectKey,
 	})
 	payload := metadataBasePayload(ctx)
-	nameFingerprint := textFingerprint(project.Name)
+	projectName := strings.TrimSpace(project.Name)
+	selfURL := sanitizeURL(project.Self)
+	nameFingerprint := textFingerprint(projectName)
 	categoryNameFingerprint := textFingerprint(project.CategoryName)
 	payload["project_id"] = projectID
 	payload["project_key"] = projectKey
 	payload["project_type_key"] = strings.TrimSpace(project.TypeKey)
-	payload["project_name"] = ""
-	payload["project_name_present"] = strings.TrimSpace(project.Name) != ""
+	payload["project_name"] = projectName
+	payload["project_name_present"] = projectName != ""
 	payload["project_name_fingerprint"] = nameFingerprint
 	payload["category_id"] = strings.TrimSpace(project.CategoryID)
 	payload["category_name"] = ""
@@ -44,8 +46,8 @@ func buildProjectMetadataFact(ctx FactContext, project ProjectMetadata) (sdk.Fac
 	payload["category_name_fingerprint"] = categoryNameFingerprint
 	payload["style"] = strings.TrimSpace(project.Style)
 	payload["visibility_state"] = projectVisibilityState(project)
-	payload["self_url"] = ""
-	payload["self_url_fingerprint"] = urlFingerprint(sanitizeURL(project.Self))
+	payload["self_url"] = selfURL
+	payload["self_url_fingerprint"] = urlFingerprint(selfURL)
 	payload["last_issue_update_at"] = formatTime(project.LastIssueUpdate)
 	payload["issue_count"] = project.IssueCount
 	recordID := firstNonBlank(projectID, projectKey)
@@ -217,6 +219,13 @@ func buildMetadataWarningFact(ctx FactContext, warning MetadataWarning) (sdk.Fac
 	payload["provider_id"] = ""
 	payload["provider_id_present"] = strings.TrimSpace(warning.ProviderID) != ""
 	payload["provider_id_fingerprint"] = providerIDFingerprint
+	if warning.Truncated || reason == "truncated" {
+		payload["truncated"] = true
+		payload["observed_count"] = warning.ObservedCount
+		if warning.Limit > 0 {
+			payload["limit"] = warning.Limit
+		}
+	}
 	return workItemFact(ctx, FactKindMetadataWarning, stableFactKey, payload, stableFactKey, ctx.SourceURI), nil
 }
 

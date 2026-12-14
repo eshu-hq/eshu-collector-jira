@@ -18,21 +18,40 @@ type Reference struct {
 	DisplayName string `json:"displayName"`
 }
 
+// IssueLink is one issue-to-issue link attached to a Jira issue.
+type IssueLink struct {
+	LinkType          string
+	Direction         string
+	TargetWorkItemKey string
+	TargetSummary     string
+}
+
 // Issue is the Jira issue subset normalized by Eshu.
 type Issue struct {
-	ID         string
-	Key        string
-	Summary    string
-	IssueType  Reference
-	Status     Reference
-	Project    Reference
-	Assignee   Reference
-	Reporter   Reference
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	ResolvedAt time.Time
-	Self       string
-	BrowseURL  string
+	ID          string
+	Key         string
+	Summary     string
+	IssueType   Reference
+	Status      Reference
+	Project     Reference
+	Assignee    Reference
+	Reporter    Reference
+	Priority    string
+	Resolution  string
+	Labels      []string
+	Components  []string
+	FixVersions []string
+	ParentKey   string
+	EpicKey     string
+	SprintName  string
+	SprintState string
+	SubtaskKeys []string
+	IssueLinks  []IssueLink
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	ResolvedAt  time.Time
+	Self        string
+	BrowseURL   string
 }
 
 // Transition is one Jira changelog item normalized as lifecycle evidence.
@@ -41,6 +60,7 @@ type Transition struct {
 	IssueID        string
 	IssueKey       string
 	Field          string
+	ItemIndex      int
 	From           string
 	To             string
 	Author         Reference
@@ -62,8 +82,8 @@ type LinkObject struct {
 	Summary string `json:"summary"`
 }
 
-// ExternalLink is one Jira remote issue link normalized as cross-system
-// evidence.
+// ExternalLink is one Jira remote issue link or dev-status link normalized as
+// cross-system evidence.
 type ExternalLink struct {
 	ID                   string
 	IssueID              string
@@ -75,6 +95,11 @@ type ExternalLink struct {
 	URLFingerprint       string
 	URLRedacted          bool
 	ProviderSupportState string
+	CommitSHA            string
+	BranchName           string
+	PullRequestURL       string
+	RepositoryURL        string
+	LinkSource           string
 }
 
 // MetadataScope identifies whether Jira metadata is global or scoped to a
@@ -187,13 +212,17 @@ type FieldMetadata struct {
 	Self        string
 }
 
-// MetadataWarning records a metadata collection state that must remain visible
-// to readers instead of being confused with empty metadata.
+// MetadataWarning records a metadata or collection state (such as hidden,
+// unsupported, or truncated endpoints) that must remain visible to readers
+// instead of being confused with empty evidence.
 type MetadataWarning struct {
-	MetadataType string
-	Reason       string
-	FailureClass string
-	ProviderID   string
+	MetadataType  string
+	Reason        string
+	FailureClass  string
+	ProviderID    string
+	Truncated     bool
+	ObservedCount int
+	Limit         int
 }
 
 // CollectionWindow bounds one Jira updated-window collection.
@@ -231,15 +260,18 @@ type CollectionStats struct {
 	SearchPages              int `json:"search_pages"`
 	ChangelogPages           int `json:"changelog_pages"`
 	RemoteLinkPages          int `json:"remote_link_pages"`
+	DevStatusPages           int `json:"dev_status_pages"`
 	MetadataPages            int `json:"metadata_pages"`
 	IssuesEmitted            int `json:"issues_emitted"`
 	ChangelogEventsEmitted   int `json:"changelog_events_emitted"`
 	RemoteLinksEmitted       int `json:"remote_links_emitted"`
+	DevStatusLinksEmitted    int `json:"dev_status_links_emitted"`
 	RemoteLinksRejected      int `json:"remote_links_rejected"`
 	MetadataObjectsScanned   int `json:"metadata_objects_scanned"`
 	MetadataObjectsEmitted   int `json:"metadata_objects_emitted"`
 	UnsupportedMetadata      int `json:"unsupported_metadata"`
 	PermissionHiddenMetadata int `json:"permission_hidden_metadata"`
+	TruncatedEndpoints       int `json:"truncated_endpoints"`
 	StaleMetadata            int `json:"stale_metadata"`
 	MetadataRedactions       int `json:"metadata_redactions"`
 	PartialFailures          int `json:"partial_failures"`

@@ -75,7 +75,7 @@ func TestBoundedJQLClampsTheUpdatedWindow(t *testing.T) {
 		Since: time.Date(2026, 9, 29, 12, 5, 59, 0, time.UTC),
 		Until: time.Date(2026, 10, 1, 12, 0, 30, 0, time.UTC),
 	}
-	clause := `updated >= "2026-09-29 12:05" AND updated <= "2026-10-01 12:00"`
+	clause := `updated >= "2026-09-29 12:05+0000" AND updated <= "2026-10-01 12:00+0000"`
 	cases := []struct{ name, jql, want string }{
 		{"blank", "", clause + " ORDER BY updated ASC"},
 		{"plain", "project = ESHU", "(project = ESHU) AND " + clause + " ORDER BY updated ASC"},
@@ -107,11 +107,12 @@ func TestSearchSendsWindowedJQLAndFields(t *testing.T) {
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.MaxResults != 30 || !strings.Contains(body.JQL, `updated >= "2026-09-29 12:00"`) || !strings.HasSuffix(body.JQL, "ORDER BY updated ASC") {
+	if body.MaxResults != 30 || !strings.Contains(body.JQL, `updated >= "2026-09-29 12:00+0000"`) || !strings.HasSuffix(body.JQL, "ORDER BY updated ASC") {
 		t.Fatalf("search body = %+v", body)
 	}
-	if strings.Join(body.Fields, ",") != "summary,created,updated,resolutiondate,issuetype,status,project,assignee,reporter" {
-		t.Fatalf("fields = %v", body.Fields)
+	wantFields := "summary,created,updated,resolutiondate,issuetype,status,project,assignee,reporter,priority,resolution,labels,components,fixVersions,parent,subtasks,issuelinks,sprint,customfield_10020"
+	if strings.Join(body.Fields, ",") != wantFields {
+		t.Fatalf("fields = %v, want %s", body.Fields, wantFields)
 	}
 }
 
@@ -146,7 +147,7 @@ func TestSearchPaginatesByTokenAndReportsTruncation(t *testing.T) {
 		}, []string{"1", "2"}, false, 1},
 		{"page larger than cap is cut", 2, map[string]string{
 			"": `{"issues":[` + page(1, 2, 3) + `],"isLast":true}`,
-		}, []string{"1", "2"}, false, 1},
+		}, []string{"1", "2"}, true, 1},
 		{"empty page stops the walk", 5, map[string]string{
 			"": `{"issues":[],"nextPageToken":"a","isLast":false}`,
 		}, nil, false, 1},
@@ -224,12 +225,12 @@ func TestChangelogPaginatesWithinTheLimit(t *testing.T) {
 	})
 	client := newTestClient(t, stub.URL, "")
 	var stats CollectionStats
-	transitions, err := client.issueChangelog(t.Context(), Issue{ID: "10", Key: "K-10"}, 3, &stats)
+	transitions, truncated, err := client.issueChangelog(t.Context(), Issue{ID: "10", Key: "K-10"}, 3, &stats)
 	if err != nil {
 		t.Fatalf("issueChangelog() error = %v", err)
 	}
-	if len(transitions) != 3 || stats.ChangelogPages != 2 {
-		t.Fatalf("transitions=%d pages=%d, want 3/2", len(transitions), stats.ChangelogPages)
+	if len(transitions) != 3 || !truncated || stats.ChangelogPages != 2 {
+		t.Fatalf("transitions=%d truncated=%v pages=%d, want 3/true/2", len(transitions), truncated, stats.ChangelogPages)
 	}
 	if transitions[2].To != "D" {
 		t.Fatalf("limit must cut inside the last entry, got %+v", transitions[2])
@@ -246,8 +247,8 @@ func TestChangelogWithoutPaginationMetadataIsOnePage(t *testing.T) {
 	})
 	client := newTestClient(t, stub.URL, "")
 	var stats CollectionStats
-	if _, err := client.issueChangelog(t.Context(), Issue{ID: "10", Key: "K-10"}, 50, &stats); err != nil {
-		t.Fatal(err)
+	if _, truncated, err := client.issueChangelog(t.Context(), Issue{ID: "10", Key: "K-10"}, 50, &stats); err != nil || truncated {
+		t.Fatalf("issueChangelog() err=%v truncated=%v", err, truncated)
 	}
 	if calls.Load() != 1 {
 		t.Fatalf("calls = %d, want 1 (no pagination metadata means a single page)", calls.Load())
@@ -271,12 +272,12 @@ func TestChangelogWalkStopsWhenAProviderAdvertisesPagesForever(t *testing.T) {
 	})
 	client := newTestClient(t, stub.URL, "")
 	var stats CollectionStats
-	transitions, err := client.issueChangelog(t.Context(), Issue{ID: "10", Key: "K-10"}, 50, &stats)
+	transitions, truncated, err := client.issueChangelog(t.Context(), Issue{ID: "10", Key: "K-10"}, 50, &stats)
 	if err != nil {
 		t.Fatalf("issueChangelog() error = %v (a request past the %d-page cap means the cap is not enforced)", err, maxChangelogPages)
 	}
-	if len(transitions) != 0 || calls.Load() != maxChangelogPages {
-		t.Fatalf("transitions=%d calls=%d, want 0 and exactly %d", len(transitions), calls.Load(), maxChangelogPages)
+	if len(transitions) != 0 || !truncated || calls.Load() != maxChangelogPages {
+		t.Fatalf("transitions=%d truncated=%v calls=%d, want 0/true and exactly %d", len(transitions), truncated, calls.Load(), maxChangelogPages)
 	}
 }
 
@@ -318,12 +319,12 @@ func TestRemoteLinksDedupeRejectSanitizeAndLimit(t *testing.T) {
 	})
 	client := newTestClient(t, stub.URL, "")
 	var stats CollectionStats
-	links, err := client.issueRemoteLinks(t.Context(), Issue{ID: "10", Key: "K-10"}, 4, &stats)
+	links, truncated, err := client.issueRemoteLinks(t.Context(), Issue{ID: "10", Key: "K-10"}, 4, &stats)
 	if err != nil {
 		t.Fatalf("issueRemoteLinks() error = %v", err)
 	}
-	if len(links) != 2 || stats.RemoteLinksRejected != 1 || stats.UnsupportedProviderLinks != 1 {
-		t.Fatalf("links=%d rejected=%d unsupported=%d", len(links), stats.RemoteLinksRejected, stats.UnsupportedProviderLinks)
+	if len(links) != 2 || !truncated || stats.RemoteLinksRejected != 1 || stats.UnsupportedProviderLinks != 1 {
+		t.Fatalf("links=%d truncated=%v rejected=%d unsupported=%d", len(links), truncated, stats.RemoteLinksRejected, stats.UnsupportedProviderLinks)
 	}
 	if links[0].Object.URL != "https://github.com/o/r/pull/9" || links[0].ProviderSupportState != "supported_provider" {
 		t.Fatalf("first link = %+v", links[0])
@@ -456,6 +457,7 @@ func TestIssueEndpointOperationTokens(t *testing.T) {
 		jiraStatusesEndpoint:                  "list_statuses",
 		jiraFieldsEndpoint:                    "list_fields",
 		jiraWorkflowsEndpoint:                 "list_workflows",
+		jiraDevStatusEndpoint:                 "read_dev_status",
 		"/rest/api/3/issue/ESHU-1/changelog":  "read_changelog",
 		"/rest/api/3/issue/ESHU-1/remotelink": "read_remote_links",
 		"/rest/api/3/issue/ESHU-1":            "",

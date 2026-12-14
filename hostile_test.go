@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 // setSearch replaces the first search page of a scenario.
@@ -27,32 +27,35 @@ func jsonString(t *testing.T, value string) string {
 	return string(encoded)
 }
 
-func TestHugeProviderFieldsNeverReachTheResult(t *testing.T) {
+func TestHugeRedactedFieldsNeverReachTheResult(t *testing.T) {
 	t.Parallel()
 
 	huge := strings.Repeat("A", 4<<20)
-	search := `{"issues":[{"id":"1","key":"K-1","self":"https://j.invalid/` + huge[:1<<16] + `","fields":{
-		"summary":` + jsonString(t, huge) + `,"assignee":{"accountId":"a","displayName":` + jsonString(t, huge) + `},
-		"project":{"id":"10000","key":"K","name":` + jsonString(t, huge) + `},"status":{"id":"1","name":"Open"}}}],"isLast":true}`
+	search := `{"issues":[{"id":"1","key":"K-1","self":"https://j.invalid/rest/api/3/issue/1","fields":{
+		"summary":"Normal summary","assignee":{"accountId":"a","displayName":` + jsonString(t, huge) + `},
+		"reporter":{"accountId":"r","displayName":` + jsonString(t, huge) + `},
+		"project":{"id":"10000","key":"K","name":"Project K"},"status":{"id":"1","name":"Open"}}}],"isLast":true}`
 	result, _, _ := runScenario(t, "basic", func(s *replayScenario, r *Request) {
 		setSearch(search)(s, r)
 		for key := range s.Responses {
-			if strings.Contains(key, "/changelog") || strings.Contains(key, "/remotelink") {
+			if strings.Contains(key, "/changelog") || strings.Contains(key, "/remotelink") || strings.Contains(key, "/dev-status/") {
 				delete(s.Responses, key)
 			}
 		}
 		s.Responses["GET /rest/api/3/issue/K-1/changelog?maxResults=50&startAt=0"] = replayResult{Status: 200, Body: json.RawMessage(`{"values":[]}`)}
-		s.Responses["GET /rest/api/3/issue/K-1/remotelink"] = replayResult{Status: 200, Body: json.RawMessage(`[]`)}
+		s.Responses["GET /rest/api/3/issue/K-1/remotelink"] = replayResult{Status: 200, Body: json.RawMessage(`[{"id":1,"object":{"url":"https://example.invalid/x","title":"T","summary":` + jsonString(t, huge) + `}}]`)}
+		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=1"] = replayResult{Status: 200, Body: json.RawMessage(`{"detail":[]}`)}
+		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=1"] = replayResult{Status: 200, Body: json.RawMessage(`{"detail":[]}`)}
 	})
 	if result.State != sdk.ResultComplete {
-		t.Fatalf("State = %q (%+v), want complete: oversize free text is replaced by presence flags", result.State, result.Statuses)
+		t.Fatalf("State = %q (%+v), want complete: oversize redacted fields are replaced by presence flags", result.State, result.Statuses)
 	}
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(encoded) > 200<<10 {
-		t.Fatalf("result is %d bytes; huge provider text leaked into facts", len(encoded))
+		t.Fatalf("result is %d bytes; huge redacted provider text leaked into facts", len(encoded))
 	}
 	mustValidate(t, result)
 }
@@ -80,6 +83,8 @@ func TestControlCharactersStayJSONAndValidatorSafe(t *testing.T) {
 		setSearch(search)(s, r)
 		s.Responses["GET /rest/api/3/issue/K-1/changelog?maxResults=50&startAt=0"] = replayResult{Status: 200, Body: json.RawMessage(changelog)}
 		s.Responses["GET /rest/api/3/issue/K-1/remotelink"] = replayResult{Status: 200, Body: json.RawMessage(`[]`)}
+		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=1%00"] = replayResult{Status: 200, Body: json.RawMessage(`{"detail":[]}`)}
+		s.Responses["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=1%00"] = replayResult{Status: 200, Body: json.RawMessage(`{"detail":[]}`)}
 	})
 	if result.State != sdk.ResultComplete {
 		t.Fatalf("State = %q, want complete", result.State)

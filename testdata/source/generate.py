@@ -18,13 +18,16 @@ def err(status, msgs=None, headers=None):
 def user(n):
     return {"accountId": "acct-%d" % n, "displayName": "Person %d" % n}
 
-def issue(i, key, status, summary, project=("10000", "ESHU")):
+def issue(i, key, status, summary, project=("10000", "ESHU"), extra_fields=None):
+    fields = {"summary": summary, "created": "2026-09-01T10:00:00.000+0000", "updated": "2026-09-30T11:30:00.000+0000",
+              "resolutiondate": "2026-09-30T12:00:00.000+0000" if status == "Done" else None,
+              "issuetype": {"id": "10002", "name": "Task"}, "status": {"id": "3" if status != "Done" else "10001", "name": status},
+              "project": {"id": project[0], "key": project[1], "name": "Eshu Platform"},
+              "assignee": user(1), "reporter": user(2)}
+    if extra_fields:
+        fields.update(extra_fields)
     return {"id": str(i), "key": key, "self": "%s/rest/api/3/issue/%d?token=leak#frag" % (BASE, i),
-            "fields": {"summary": summary, "created": "2026-09-01T10:00:00.000+0000", "updated": "2026-09-30T11:30:00.000+0000",
-                       "resolutiondate": "2026-09-30T12:00:00.000+0000" if status == "Done" else None,
-                       "issuetype": {"id": "10002", "name": "Task"}, "status": {"id": "3" if status != "Done" else "10001", "name": status},
-                       "project": {"id": project[0], "key": project[1], "name": "Eshu Platform"},
-                       "assignee": user(1), "reporter": user(2)}}
+            "fields": fields}
 
 def search_resp(issues, token="", last=True):
     r = {"issues": issues, "isLast": last}
@@ -64,7 +67,19 @@ def metadata(overrides=None):
 
 def basic():
     resp = metadata()
-    resp["POST /rest/api/3/search/jql#"] = ok(search_resp([issue(10001, "ESHU-1", "In Progress", "Fix deploy <b>&amp; secret summary"), issue(10002, "ESHU-2", "Done", "Second")], token="tok2", last=False))
+    eshu1_extra = {
+        "priority": {"id": "2", "name": "High"},
+        "labels": ["payments", "tls"],
+        "components": [{"id": "200", "name": "ingress"}],
+        "fixVersions": [{"id": "300", "name": "2026.12"}],
+        "parent": {"id": "10000", "key": "ESHU-100", "fields": {"summary": "Platform Hardening", "issuetype": {"id": "10000", "name": "Epic", "hierarchyLevel": 1}}},
+        "subtasks": [{"id": "10004", "key": "ESHU-4"}],
+        "issuelinks": [{"id": "9001", "type": {"id": "10000", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
+                        "outwardIssue": {"id": "10002", "key": "ESHU-2", "fields": {"summary": "Second"}}}],
+        "sprint": {"id": 42, "name": "Ops Sprint 42", "state": "active"},
+    }
+    eshu2_extra = {"resolution": {"id": "10000", "name": "Done"}}
+    resp["POST /rest/api/3/search/jql#"] = ok(search_resp([issue(10001, "ESHU-1", "In Progress", "Fix deploy <b>&amp; release rollout", extra_fields=eshu1_extra), issue(10002, "ESHU-2", "Done", "Second", extra_fields=eshu2_extra)], token="tok2", last=False))
     resp["POST /rest/api/3/search/jql#tok2"] = ok(search_resp([issue(10003, "ESHU-3", "To Do", "Third")]))
     resp["GET /rest/api/3/issue/ESHU-1/changelog?maxResults=50&startAt=0"] = ok({"startAt": 0, "maxResults": 50, "total": 4, "isLast": True, "values": [
         {"id": "5001", "author": user(3), "created": "2026-09-20T09:00:00.000+0000", "items": [
@@ -88,6 +103,18 @@ def basic():
         {"id": "str-id", "object": {"url": "https://user:pw@example.invalid/x?api_key=1"}}])
     resp["GET /rest/api/3/issue/ESHU-2/remotelink"] = ok([])
     resp["GET /rest/api/3/issue/ESHU-3/remotelink"] = ok([])
+    resp["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=pullrequest&issueId=10001"] = ok({"detail": [
+        {"_instance": {"name": "GitHub", "type": "GitHub"},
+         "pullRequests": [{"id": "#42", "name": "Fix deploy rollout", "url": "https://github.com/Eshu-HQ/Eshu/pull/42?token=devleak#diff", "status": "OPEN",
+                           "repositoryUrl": "https://github.com/Eshu-HQ/Eshu", "source": {"branch": "fix/deploy-rollout"}}]}]})
+    resp["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=repository&issueId=10001"] = ok({"detail": [
+        {"_instance": {"name": "GitHub", "type": "GitHub"},
+         "repositories": [{"name": "Eshu", "url": "https://github.com/Eshu-HQ/Eshu",
+                           "commits": [{"id": "0123456789abcdef0123456789abcdef01234567", "displayId": "0123456",
+                                        "url": "https://github.com/Eshu-HQ/Eshu/commit/0123456789abcdef0123456789abcdef01234567?token=devleak"}]}]}]})
+    for iid in ("10002", "10003"):
+        for dt in ("pullrequest", "repository"):
+            resp["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=%s&issueId=%s" % (dt, iid)] = ok({"detail": []})
     return {"name": "basic", "now": NOW, "env": ENV, "config": dict(CFG), "responses": resp}
 
 def degraded():
@@ -123,6 +150,9 @@ def paged():
         {"id": 8001, "application": {"name": "GitHub", "type": "com.github"}, "object": {"url": "https://github.com/a/b/pull/1"}},
         {"id": 8002, "application": {"name": "GitHub", "type": "com.github"}, "object": {"url": "https://github.com/a/b/pull/2"}}])
     resp["GET /rest/api/3/issue/ESHU-2/remotelink"] = ok([])
+    for iid in ("10001", "10002"):
+        for dt in ("pullrequest", "repository"):
+            resp["GET /rest/dev-status/latest/issue/detail?applicationType=&dataType=%s&issueId=%s" % (dt, iid)] = ok({"detail": []})
     return {"name": "paged", "now": NOW, "env": ENV, "config": cfg, "responses": resp}
 
 def failure(name, search_resp_entry=None, overrides=None):

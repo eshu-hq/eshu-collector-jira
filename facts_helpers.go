@@ -15,12 +15,15 @@ import (
 const redactionPolicyVersion = "jira_work_item_v1"
 
 func externalLinkAnchorClass(link ExternalLink) string {
-	value := strings.ToLower(firstNonBlank(link.Application.Type, link.Application.Name, link.Object.URL))
+	targetURL := firstNonBlank(link.PullRequestURL, link.Object.URL)
+	value := strings.ToLower(firstNonBlank(link.Application.Type, link.Application.Name, targetURL))
 	switch {
-	case strings.Contains(value, "github") && strings.Contains(strings.ToLower(link.Object.URL), "/pull/"):
+	case strings.Contains(value, "github") && strings.Contains(strings.ToLower(targetURL), "/pull/"):
 		return "github_pull_request"
-	case strings.Contains(value, "gitlab") && strings.Contains(strings.ToLower(link.Object.URL), "/merge_requests/"):
+	case strings.Contains(value, "gitlab") && strings.Contains(strings.ToLower(targetURL), "/merge_requests/"):
 		return "gitlab_merge_request"
+	case strings.TrimSpace(link.LinkSource) == "dev_status":
+		return "dev_status"
 	default:
 		return "remote_link"
 	}
@@ -77,13 +80,21 @@ func sanitizeURL(raw string) string {
 }
 
 func sensitiveQueryKey(key string) bool {
-	switch strings.ToLower(strings.TrimSpace(key)) {
-	case "access_token", "api_key", "apikey", "auth", "authorization", "jwt",
-		"key", "password", "passwd", "secret", "sig", "signature", "token":
+	lower := strings.ToLower(strings.TrimSpace(key))
+	switch lower {
+	case "key", "sig", "pat":
 		return true
-	default:
-		return false
 	}
+	for _, token := range []string{
+		"token", "secret", "password", "passwd", "credential",
+		"api_key", "apikey", "api-key", "auth", "jwt", "signature",
+		"private_key", "session", "cookie",
+	} {
+		if strings.Contains(lower, token) {
+			return true
+		}
+	}
+	return false
 }
 
 func urlFingerprint(sanitized string) string {

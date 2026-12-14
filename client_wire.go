@@ -3,6 +3,8 @@
 
 package collector
 
+import "encoding/json"
+
 // Wire shapes for the Jira Cloud REST responses the client decodes.
 
 type searchRequest struct {
@@ -27,15 +29,64 @@ type searchIssue struct {
 }
 
 type issueFields struct {
-	Summary        string    `json:"summary"`
-	Created        string    `json:"created"`
-	Updated        string    `json:"updated"`
-	ResolutionDate string    `json:"resolutiondate"`
-	IssueType      Reference `json:"issuetype"`
-	Status         Reference `json:"status"`
-	Project        Reference `json:"project"`
-	Assignee       Reference `json:"assignee"`
-	Reporter       Reference `json:"reporter"`
+	Summary        string          `json:"summary"`
+	Created        string          `json:"created"`
+	Updated        string          `json:"updated"`
+	ResolutionDate string          `json:"resolutiondate"`
+	IssueType      Reference       `json:"issuetype"`
+	Status         Reference       `json:"status"`
+	Project        Reference       `json:"project"`
+	Assignee       Reference       `json:"assignee"`
+	Reporter       Reference       `json:"reporter"`
+	Priority       Reference       `json:"priority"`
+	Resolution     Reference       `json:"resolution"`
+	Labels         []string        `json:"labels"`
+	Components     []Reference     `json:"components"`
+	FixVersions    []Reference     `json:"fixVersions"`
+	Parent         *rawIssueParent `json:"parent"`
+	Epic           *rawIssueParent `json:"epic"`
+	EpicLink       string          `json:"customfield_10014"`
+	Subtasks       []Reference     `json:"subtasks"`
+	IssueLinks     []rawIssueLink  `json:"issuelinks"`
+	Sprint         json.RawMessage `json:"sprint"`
+	CustomSprint   json.RawMessage `json:"customfield_10020"`
+}
+
+type rawIssueParent struct {
+	ID     string `json:"id"`
+	Key    string `json:"key"`
+	Fields struct {
+		Summary   string          `json:"summary"`
+		IssueType rawIssueTypeRef `json:"issuetype"`
+	} `json:"fields"`
+}
+
+type rawIssueTypeRef struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	HierarchyLevel int    `json:"hierarchyLevel"`
+}
+
+type rawIssueLink struct {
+	ID           string           `json:"id"`
+	Type         rawIssueLinkType `json:"type"`
+	InwardIssue  *rawLinkedIssue  `json:"inwardIssue"`
+	OutwardIssue *rawLinkedIssue  `json:"outwardIssue"`
+}
+
+type rawIssueLinkType struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Inward  string `json:"inward"`
+	Outward string `json:"outward"`
+}
+
+type rawLinkedIssue struct {
+	ID     string `json:"id"`
+	Key    string `json:"key"`
+	Fields struct {
+		Summary string `json:"summary"`
+	} `json:"fields"`
 }
 
 type changelogResponse struct {

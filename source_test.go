@@ -7,12 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
-	"github.com/eshu-hq/eshu/sdk/go/collector/conformance"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/conformance"
 )
 
 // runScenario handles one scenario (optionally edited) and returns the result,
@@ -61,7 +62,7 @@ func TestHandleCompleteResultIsHostValid(t *testing.T) {
 	if result.State != sdk.ResultComplete {
 		t.Fatalf("State = %q, want complete", result.State)
 	}
-	if result.Claim != testClaim() {
+	if !reflect.DeepEqual(result.Claim, testClaim()) {
 		t.Fatalf("Claim = %+v, want the host claim echoed unchanged", result.Claim)
 	}
 	if result.Generation.ID != "generation-1" || !result.Generation.ObservedAt.Equal(testObservedAt()) || result.Generation.FreshnessHint == "" {
@@ -73,7 +74,7 @@ func TestHandleCompleteResultIsHostValid(t *testing.T) {
 	}
 	mustConform(t, result)
 	want := map[string]int{
-		FactKindRecord: 3, FactKindTransition: 6, FactKindExternalLink: 4, FactKindProjectMetadata: 2,
+		FactKindRecord: 3, FactKindTransition: 7, FactKindExternalLink: 6, FactKindProjectMetadata: 2,
 		FactKindIssueTypeMetadata: 2, FactKindStatusMetadata: 2, FactKindWorkflowMetadata: 1, FactKindFieldMetadata: 2,
 	}
 	got := factCounts(result)
@@ -175,7 +176,7 @@ func TestHandleFailureStatesCarryNoFacts(t *testing.T) {
 				t.Fatalf("Statuses = %+v, want failure %q retry_after=%d", result.Statuses, tc.class, tc.retryAfter)
 			}
 			mustValidate(t, result)
-			if result.Claim != testClaim() || result.Generation.ID != "generation-1" {
+			if !reflect.DeepEqual(result.Claim, testClaim()) || result.Generation.ID != "generation-1" {
 				t.Fatalf("failure result must echo the claim: %+v", result.Claim)
 			}
 			for _, secret := range []string{testToken, "fixture error", "no replay entry", "http://jira.fixture.invalid"} {
@@ -402,7 +403,7 @@ func TestHandleNeverLeaksCredentialsOrProviderText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, secret := range []string{testToken, "bot@fixture.invalid", "Fix deploy", "secret summary", "Person 1", "acct-1", "token=leak", "token=abc", "api_key"} {
+		for _, secret := range []string{testToken, "bot@fixture.invalid", "Person 1", "acct-1", "token=leak", "token=abc", "token=devleak", "api_key", "user:pw"} {
 			if strings.Contains(string(encoded), secret) || strings.Contains(logs, secret) {
 				t.Fatalf("%s: output leaks %q", name, secret)
 			}
@@ -422,7 +423,7 @@ func TestHandleUsesTheClaimSourceSystem(t *testing.T) {
 	}
 }
 
-func TestHandleCollapsesDuplicateStableKeysLastWins(t *testing.T) {
+func TestHandlePreservesMultiItemSameFieldChangelogTransitions(t *testing.T) {
 	t.Parallel()
 
 	result, _, _ := runScenario(t, "basic", nil)
@@ -432,46 +433,15 @@ func TestHandleCollapsesDuplicateStableKeysLastWins(t *testing.T) {
 			labels = append(labels, fact)
 		}
 	}
-	if len(labels) != 1 || labels[0].Payload["from"] != "b" || labels[0].Payload["to"] != "c" {
-		t.Fatalf("labels transitions = %+v, want one fact carrying the last item", labels)
+	if len(labels) != 2 || labels[0].Payload["from"] != "a" || labels[0].Payload["to"] != "b" ||
+		labels[1].Payload["from"] != "b" || labels[1].Payload["to"] != "c" {
+		t.Fatalf("labels transitions = %+v, want both items preserved without collision", labels)
+	}
+	if labels[0].StableKey == labels[1].StableKey {
+		t.Fatalf("distinct changelog items collided on stable key %s", labels[0].StableKey)
 	}
 	if report := mustValidate(t, result); report.DuplicateCount != 0 {
-		t.Fatalf("DuplicateCount = %d; the handler must collapse conflicting duplicates itself", report.DuplicateCount)
-	}
-}
-
-func TestFreshnessHintTracksContentAndWindowButNotTheRetry(t *testing.T) {
-	t.Parallel()
-
-	base, _, _ := runScenario(t, "basic", nil)
-	again, _, _ := runScenario(t, "basic", nil)
-	if base.Generation.FreshnessHint != again.Generation.FreshnessHint {
-		t.Fatal("a byte-identical retry must share the freshness hint so the store can skip it")
-	}
-	retried, _, _ := runScenario(t, "basic", func(_ *replayScenario, r *Request) {
-		r.Claim.Attempt = 2
-		r.Claim.FencingToken = "8"
-		r.Claim.GenerationID = "generation-2"
-	})
-	if retried.Generation.FreshnessHint != base.Generation.FreshnessHint {
-		t.Fatal("claim attempt, fencing token, and generation id must stay out of the freshness hint")
-	}
-
-	flipped, _, _ := runScenario(t, "basic", func(s *replayScenario, _ *Request) {
-		entry := s.Responses["POST /rest/api/3/search/jql#tok2"]
-		entry.Body = json.RawMessage(strings.Replace(string(entry.Body), `"To Do"`, `"Done"`, 1))
-		s.Responses["POST /rest/api/3/search/jql#tok2"] = entry
-	})
-	if flipped.Generation.FreshnessHint == base.Generation.FreshnessHint {
-		t.Fatal("a status flip on an existing issue must change the freshness hint")
-	}
-	shifted, _, _ := runScenario(t, "basic", func(s *replayScenario, _ *Request) { s.Now = s.Now.Add(time.Hour) })
-	if shifted.Generation.FreshnessHint == base.Generation.FreshnessHint {
-		t.Fatal("a later collection window is a different observation and must change the hint")
-	}
-	truncated, _, _ := runScenario(t, "basic", func(_ *replayScenario, r *Request) { r.Config["issue_limit"] = 2 })
-	if truncated.Generation.FreshnessHint == base.Generation.FreshnessHint {
-		t.Fatal("a capped issue set must not share a hint with a complete one")
+		t.Fatalf("DuplicateCount = %d; transitions must have unique stable keys", report.DuplicateCount)
 	}
 }
 
