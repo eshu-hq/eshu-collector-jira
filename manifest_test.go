@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/sdk/go/factschema/fixturepack"
+	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 )
 
 var digestPattern = regexp.MustCompile(`@sha256:[A-Fa-f0-9]{64}$`)

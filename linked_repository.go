@@ -27,20 +27,21 @@ func linkedRepositoryID(link ExternalLink) string {
 	anchorClass := externalLinkAnchorClass(link)
 	switch anchorClass {
 	case "github_pull_request", "gitlab_merge_request":
-	default:
-		return ""
+		repoRemote := repositoryRemoteFromLinkURL(anchorClass, firstNonBlank(link.PullRequestURL, link.Object.URL))
+		if repoRemote != "" {
+			if repoID, err := repoid.CanonicalRepositoryID(repoRemote, ""); err == nil {
+				return repoID
+			}
+		}
 	}
-
-	repoRemote := repositoryRemoteFromLinkURL(anchorClass, link.Object.URL)
-	if repoRemote == "" {
-		return ""
+	if strings.TrimSpace(link.LinkSource) == "dev_status" {
+		if repoURL := sanitizeURL(link.RepositoryURL); repoURL != "" {
+			if repoID, err := repoid.CanonicalRepositoryID(repoURL, ""); err == nil {
+				return repoID
+			}
+		}
 	}
-
-	repoID, err := repoid.CanonicalRepositoryID(repoRemote, "")
-	if err != nil {
-		return ""
-	}
-	return repoID
+	return ""
 }
 
 // repositoryRemoteFromLinkURL trims a typed PR/MR URL down to the repository

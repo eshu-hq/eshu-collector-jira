@@ -24,17 +24,19 @@ const (
 	defaultChangelogLimit  = 50
 	defaultRemoteLinkLimit = 50
 	defaultMetadataLimit   = 100
-	maxIssueLimit          = 100
-	maxChangelogLimit      = 100
-	maxRemoteLinkLimit     = 100
-	maxMetadataLimit       = 500
+	maxIssueLimit          = 5000
+	maxChangelogLimit      = 1000
+	maxRemoteLinkLimit     = 1000
+	maxMetadataLimit       = 2000
+	jiraSearchPageSize     = 100
+	jiraChangelogPageSize  = 100
+	jiraMetadataPageSize   = 100
 	// maxChangelogPages bounds the changelog walk for one issue. A page can
 	// carry entries with no items, so the item limit alone would not stop a
 	// provider that keeps advertising more pages.
 	maxChangelogPages       = 100
 	maxJiraErrorBodyBytes   = 4096
 	jiraTimeLayout          = "2006-01-02T15:04:05.000-0700"
-	jiraJQLTimeLayout       = "2006-01-02 15:04"
 	jiraSearchEndpoint      = "/rest/api/3/search/jql"
 	jiraIssueEndpointPrefix = "/rest/api/3/issue"
 )
@@ -84,25 +86,16 @@ func (c HTTPClient) CollectWorkItemEvidence(
 	target TargetConfig,
 	window CollectionWindow,
 ) (CollectionResult, error) {
-	stats := CollectionStats{}
-	issues, searchTruncated, err := c.searchIssues(ctx, target, window, &stats)
-	if err != nil {
-		return CollectionResult{}, err
-	}
-	stats.IssuesEmitted = len(issues)
+	issueLimit := normalizedLimit(target.IssueLimit, defaultIssueLimit, maxIssueLimit)
+	metadataLimit := normalizedLimit(target.MetadataLimit, defaultMetadataLimit, maxMetadataLimit)
 	result := CollectionResult{
-		Issues:          issues,
-		Transitions:     make(map[string][]Transition, len(issues)),
-		ExternalLinks:   make(map[string][]ExternalLink, len(issues)),
-		ObservedAt:      window.Until.UTC(),
-		Stats:           stats,
-		IssueLimit:      normalizedLimit(target.IssueLimit, defaultIssueLimit, maxIssueLimit),
-		SearchTruncated: searchTruncated,
+		ObservedAt: window.Until.UTC(),
+		IssueLimit: issueLimit,
 	}
 	if result.ObservedAt.IsZero() {
 		result.ObservedAt = time.Now().UTC()
 	}
-	if err := c.collectMetadata(ctx, target, &result); err != nil {
+	if err := c.collectFields(ctx, metadataLimit, &result); err != nil {
 		result.Stats.PartialFailures++
 		return CollectionResult{}, PartialCollectionError{
 			Stage: "metadata",
@@ -110,13 +103,37 @@ func (c HTTPClient) CollectWorkItemEvidence(
 			Cause: err,
 		}
 	}
+	customFields := discoverCustomFields(result.Fields)
+	userLoc, resolvedTZ := c.resolveUserLocation(ctx)
+	issues, searchTruncated, err := c.searchIssuesWithOptions(ctx, target, window, searchOptions{
+		Location:     userLoc,
+		ClientFilter: !resolvedTZ,
+		CustomFields: customFields,
+	}, &result.Stats)
+	if err != nil {
+		return CollectionResult{}, err
+	}
+	result.Issues = issues
+	result.Transitions = make(map[string][]Transition, len(issues))
+	result.ExternalLinks = make(map[string][]ExternalLink, len(issues))
+	result.Stats.IssuesEmitted = len(issues)
+	result.SearchTruncated = searchTruncated
+	if searchTruncated {
+		recordTruncationWarning(&result, "issue", "", len(issues), issueLimit)
+	}
+	if err := c.collectRemainingMetadata(ctx, target, &result); err != nil {
+		result.Stats.PartialFailures++
+		return CollectionResult{}, PartialCollectionError{
+			Stage: "metadata",
+			Stats: result.Stats,
+			Cause: err,
+		}
+	}
+	changelogLimit := normalizedLimit(target.ChangelogLimit, defaultChangelogLimit, maxChangelogLimit)
+	remoteLinkLimit := normalizedLimit(target.RemoteLinkLimit, defaultRemoteLinkLimit, maxRemoteLinkLimit)
+	devStatusEnabled := !target.DisableDevStatus
 	for _, issue := range issues {
-		transitions, err := c.issueChangelog(
-			ctx,
-			issue,
-			normalizedLimit(target.ChangelogLimit, defaultChangelogLimit, maxChangelogLimit),
-			&result.Stats,
-		)
+		transitions, changelogTruncated, err := c.issueChangelog(ctx, issue, changelogLimit, &result.Stats)
 		if err != nil {
 			result.Stats.PartialFailures++
 			return CollectionResult{}, PartialCollectionError{
@@ -125,16 +142,14 @@ func (c HTTPClient) CollectWorkItemEvidence(
 				Cause: err,
 			}
 		}
+		if changelogTruncated {
+			recordTruncationWarning(&result, "changelog", issue.ID, len(transitions), changelogLimit)
+		}
 		if len(transitions) > 0 {
 			result.Transitions[issue.ID] = transitions
 			result.Stats.ChangelogEventsEmitted += len(transitions)
 		}
-		links, err := c.issueRemoteLinks(
-			ctx,
-			issue,
-			normalizedLimit(target.RemoteLinkLimit, defaultRemoteLinkLimit, maxRemoteLinkLimit),
-			&result.Stats,
-		)
+		links, remoteTruncated, err := c.issueRemoteLinks(ctx, issue, remoteLinkLimit, &result.Stats)
 		if err != nil {
 			result.Stats.PartialFailures++
 			return CollectionResult{}, PartialCollectionError{
@@ -143,97 +158,66 @@ func (c HTTPClient) CollectWorkItemEvidence(
 				Cause: err,
 			}
 		}
+		if remoteTruncated {
+			recordTruncationWarning(&result, "remote_link", issue.ID, len(links), remoteLinkLimit)
+		}
 		if len(links) > 0 {
-			result.ExternalLinks[issue.ID] = links
+			result.ExternalLinks[issue.ID] = append(result.ExternalLinks[issue.ID], links...)
 			result.Stats.RemoteLinksEmitted += len(links)
+		}
+		if devStatusEnabled {
+			devLinks, disableDev, err := c.issueDevStatus(ctx, issue, target.DevStatusApplicationType, remoteLinkLimit, &result)
+			if err != nil {
+				result.Stats.PartialFailures++
+				return CollectionResult{}, PartialCollectionError{
+					Stage: "dev_status",
+					Stats: result.Stats,
+					Cause: err,
+				}
+			}
+			if disableDev {
+				devStatusEnabled = false
+			}
+			if len(devLinks) > 0 {
+				result.ExternalLinks[issue.ID] = append(result.ExternalLinks[issue.ID], devLinks...)
+				result.Stats.DevStatusLinksEmitted += len(devLinks)
+			}
 		}
 	}
 	return result, nil
 }
 
-func (c HTTPClient) searchIssues(
-	ctx context.Context,
-	target TargetConfig,
-	window CollectionWindow,
-	stats *CollectionStats,
-) ([]Issue, bool, error) {
-	limit := normalizedLimit(target.IssueLimit, defaultIssueLimit, maxIssueLimit)
-	issues := make([]Issue, 0, limit)
-	nextPageToken := ""
-	for len(issues) < limit {
-		body := searchRequest{
-			JQL:           boundedJQL(target.JQL, window),
-			MaxResults:    min(limit-len(issues), maxIssueLimit),
-			Fields:        jiraSearchFields(),
-			NextPageToken: nextPageToken,
-		}
-		var response searchResponse
-		if err := c.doJSON(ctx, http.MethodPost, jiraSearchEndpoint, nil, body, &response); err != nil {
-			return nil, false, err
-		}
-		stats.SearchPages++
-		for _, raw := range response.Issues {
-			if len(issues) >= limit {
-				break
-			}
-			if strings.TrimSpace(raw.ID) == "" || strings.TrimSpace(raw.Key) == "" {
-				// An issue that cannot be named cannot be fetched or keyed;
-				// stop before the changelog call would build a bogus path.
-				return nil, false, InvalidEvidenceError{Reason: "search returned an issue without an id or key"}
-			}
-			issues = append(issues, Issue{
-				ID:         strings.TrimSpace(raw.ID),
-				Key:        strings.TrimSpace(raw.Key),
-				Summary:    strings.TrimSpace(raw.Fields.Summary),
-				IssueType:  raw.Fields.IssueType,
-				Status:     raw.Fields.Status,
-				Project:    raw.Fields.Project,
-				Assignee:   raw.Fields.Assignee,
-				Reporter:   raw.Fields.Reporter,
-				CreatedAt:  parseJiraTime(raw.Fields.Created),
-				UpdatedAt:  parseJiraTime(raw.Fields.Updated),
-				ResolvedAt: parseJiraTime(raw.Fields.ResolutionDate),
-				Self:       sanitizeURL(raw.Self),
-				BrowseURL:  c.browseURL(raw.Key),
-			})
-		}
-		nextPageToken = strings.TrimSpace(response.NextPageToken)
-		if len(issues) >= limit {
-			// The cap, not the provider, ended the walk: further pages
-			// exist exactly when the provider says so.
-			return issues, nextPageToken != "" && !response.IsLast, nil
-		}
-		if response.IsLast || nextPageToken == "" || len(response.Issues) == 0 {
-			break
-		}
-	}
-	return issues, false, nil
-}
-
-func (c HTTPClient) issueChangelog(ctx context.Context, issue Issue, limit int, stats *CollectionStats) ([]Transition, error) {
+func (c HTTPClient) issueChangelog(ctx context.Context, issue Issue, limit int, stats *CollectionStats) ([]Transition, bool, error) {
 	endpoint := path.Join(jiraIssueEndpointPrefix, issue.Key, "changelog")
-	transitions := make([]Transition, 0, limit)
+	transitions := make([]Transition, 0, min(limit, jiraChangelogPageSize))
 	startAt := 0
 	for pages := 0; len(transitions) < limit && pages < maxChangelogPages; pages++ {
 		query := url.Values{}
-		query.Set("maxResults", fmt.Sprintf("%d", min(limit-len(transitions), maxChangelogLimit)))
+		query.Set("maxResults", fmt.Sprintf("%d", min(limit-len(transitions), jiraChangelogPageSize)))
 		query.Set("startAt", fmt.Sprintf("%d", startAt))
 		var response changelogResponse
 		if err := c.doJSON(ctx, http.MethodGet, endpoint, query, nil, &response); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		stats.ChangelogPages++
+		droppedOnPage := false
 		for _, entry := range response.Values {
+			fieldCounts := make(map[string]int, len(entry.Items))
 			for _, item := range entry.Items {
 				if len(transitions) >= limit {
+					droppedOnPage = true
 					break
 				}
+				field := strings.TrimSpace(item.Field)
+				idx := fieldCounts[field]
+				fieldCounts[field] = idx + 1
 				from, to, redacted := changelogValues(item)
 				transitions = append(transitions, Transition{
 					ID:             strings.TrimSpace(entry.ID),
 					IssueID:        strings.TrimSpace(issue.ID),
 					IssueKey:       strings.TrimSpace(issue.Key),
-					Field:          strings.TrimSpace(item.Field),
+					Field:          field,
+					ItemIndex:      idx,
 					From:           from,
 					To:             to,
 					Author:         entry.Author,
@@ -242,40 +226,43 @@ func (c HTTPClient) issueChangelog(ctx context.Context, issue Issue, limit int, 
 					AuthorRedacted: referencePresent(entry.Author),
 				})
 			}
+			if droppedOnPage {
+				break
+			}
 		}
-		if !changelogPaginationPresent(response) {
+		hasMore := changelogHasMore(response)
+		if len(transitions) >= limit {
+			return transitions, droppedOnPage || hasMore, nil
+		}
+		if !hasMore {
 			break
 		}
-		if response.IsLast || len(response.Values) == 0 {
-			break
+		if pages+1 >= maxChangelogPages {
+			return transitions, true, nil
 		}
 		pageSize := response.MaxResults
 		if pageSize <= 0 {
 			pageSize = len(response.Values)
 		}
 		startAt = response.StartAt + pageSize
-		if response.Total > 0 && startAt >= response.Total {
-			break
-		}
 	}
-	return transitions, nil
+	return transitions, false, nil
 }
 
-func (c HTTPClient) issueRemoteLinks(ctx context.Context, issue Issue, limit int, stats *CollectionStats) ([]ExternalLink, error) {
+func (c HTTPClient) issueRemoteLinks(ctx context.Context, issue Issue, limit int, stats *CollectionStats) ([]ExternalLink, bool, error) {
 	endpoint := path.Join(jiraIssueEndpointPrefix, issue.Key, "remotelink")
 	var response []remoteLinkResponse
 	if err := c.doJSON(ctx, http.MethodGet, endpoint, nil, nil, &response); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	stats.RemoteLinkPages++
-	if len(response) > limit {
-		response = response[:limit]
-	}
-	links := make([]ExternalLink, 0, len(response))
+	truncated := false
+	links := make([]ExternalLink, 0, min(len(response), limit))
 	seen := make(map[string]struct{}, len(response))
 	for _, raw := range response {
 		id := anyString(raw.ID)
-		sanitizedURL := sanitizeURL(raw.Object.URL)
+		rawURL := strings.TrimSpace(raw.Object.URL)
+		sanitizedURL, urlRedacted := sanitizeURLWithRedaction(rawURL)
 		fingerprint := urlFingerprint(sanitizedURL)
 		key := firstNonBlank(id, raw.GlobalID, fingerprint)
 		if key == "" {
@@ -286,7 +273,12 @@ func (c HTTPClient) issueRemoteLinks(ctx context.Context, issue Issue, limit int
 			continue
 		}
 		seen[key] = struct{}{}
+		if len(links) >= limit {
+			truncated = true
+			break
+		}
 		raw.Object.URL = sanitizedURL
+		raw.Object.Title = scrubEmails(strings.TrimSpace(raw.Object.Title))
 		supportState := remoteLinkProviderSupportState(raw.Application, raw.Object.URL)
 		if supportState == "unsupported_provider" {
 			stats.UnsupportedProviderLinks++
@@ -300,11 +292,12 @@ func (c HTTPClient) issueRemoteLinks(ctx context.Context, issue Issue, limit int
 			Relationship:         strings.TrimSpace(raw.Relationship),
 			Object:               raw.Object,
 			URLFingerprint:       fingerprint,
-			URLRedacted:          strings.TrimSpace(raw.Object.URL) != "",
+			URLRedacted:          urlRedacted,
 			ProviderSupportState: supportState,
+			LinkSource:           "remote_link",
 		})
 	}
-	return links, nil
+	return links, truncated, nil
 }
 
 func (c HTTPClient) doJSON(
@@ -346,6 +339,7 @@ func (c HTTPClient) browseURL(issueKey string) string {
 		return ""
 	}
 	browse := *c.baseURL
+	browse.User = nil
 	browse.Path = path.Join(c.baseURL.Path, "browse", strings.TrimSpace(issueKey))
 	browse.RawQuery = ""
 	browse.Fragment = ""
@@ -369,32 +363,6 @@ func jiraStatusError(response *http.Response) error {
 		RetryAfter:      httpx.ParseRetryAfterHeader(response.Header.Get("Retry-After")),
 		RateLimitReason: strings.TrimSpace(response.Header.Get("RateLimit-Reason")),
 	}
-}
-
-func boundedJQL(raw string, window CollectionWindow) string {
-	base := strings.TrimSpace(raw)
-	since := window.Since.UTC().Format(jiraJQLTimeLayout)
-	until := window.Until.UTC().Format(jiraJQLTimeLayout)
-	windowClause := fmt.Sprintf(`updated >= "%s" AND updated <= "%s"`, since, until)
-	if base == "" {
-		return windowClause + " ORDER BY updated ASC"
-	}
-	order := ""
-	lower := strings.ToLower(base)
-	if strings.HasPrefix(lower, "order by ") {
-		order = base
-		base = ""
-	} else if idx := strings.LastIndex(lower, " order by "); idx >= 0 {
-		order = strings.TrimSpace(base[idx:])
-		base = strings.TrimSpace(base[:idx])
-	}
-	if order == "" {
-		order = "ORDER BY updated ASC"
-	}
-	if base == "" {
-		return windowClause + " " + order
-	}
-	return fmt.Sprintf("(%s) AND %s %s", base, windowClause, order)
 }
 
 func parseJiraTime(raw string) time.Time {

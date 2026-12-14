@@ -4,7 +4,9 @@
 package collector
 
 import (
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	"strings"
+
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 // buildFacts converts one collection into SDK facts in the same order the
@@ -63,7 +65,15 @@ func buildFacts(ctx FactContext, result CollectionResult) ([]sdk.Fact, error) {
 			return nil, err
 		}
 		facts = append(facts, record)
+		seenTransitions := make(map[string]int, len(result.Transitions[issue.ID]))
 		for _, transition := range result.Transitions[issue.ID] {
+			key := strings.TrimSpace(transition.ID) + "\x00" + strings.TrimSpace(transition.Field)
+			if transition.ItemIndex == 0 {
+				if idx := seenTransitions[key]; idx > 0 {
+					transition.ItemIndex = idx
+				}
+			}
+			seenTransitions[key]++
 			fact, err := buildTransitionFact(ctx, transition)
 			if err != nil {
 				return nil, err

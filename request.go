@@ -11,7 +11,7 @@ import (
 	"io"
 	"strings"
 
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 // MaxRequestBytes caps the stdin request document. The host sends one claim

@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-collector-jira/internal/stableid"
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
-	"github.com/eshu-hq/eshu/sdk/go/factschema"
-	workitemv1 "github.com/eshu-hq/eshu/sdk/go/factschema/workitem/v1"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/factschema"
+	workitemv1 "github.com/eshu-hq/eshu-sdk/factschema/workitem/v1"
 )
 
 // buildRecordFact converts one Jira issue into a source fact.
@@ -29,6 +29,8 @@ func buildRecordFact(ctx FactContext, issue Issue) (sdk.Fact, error) {
 		"issue_id":  issueID,
 		"issue_key": issueKey,
 	})
+	summary := scrubEmails(strings.TrimSpace(issue.Summary))
+	projectName := scrubEmails(strings.TrimSpace(issue.Project.Name))
 	selfURL := sanitizeURL(issue.Self)
 	sourceURL := sanitizeURL(firstNonBlank(issue.BrowseURL, issue.Self, ctx.SourceURI))
 	payload := map[string]any{
@@ -37,16 +39,16 @@ func buildRecordFact(ctx FactContext, issue Issue) (sdk.Fact, error) {
 		"redaction_policy_version": redactionPolicyVersion,
 		"provider_work_item_id":    issueID,
 		"work_item_key":            issueKey,
-		"summary":                  "",
-		"summary_present":          strings.TrimSpace(issue.Summary) != "",
+		"summary":                  summary,
+		"summary_present":          summary != "",
 		"issue_type_id":            strings.TrimSpace(issue.IssueType.ID),
-		"issue_type_name":          strings.TrimSpace(issue.IssueType.Name),
+		"issue_type_name":          scrubEmails(strings.TrimSpace(issue.IssueType.Name)),
 		"status_id":                strings.TrimSpace(issue.Status.ID),
-		"status_name":              strings.TrimSpace(issue.Status.Name),
+		"status_name":              scrubEmails(strings.TrimSpace(issue.Status.Name)),
 		"project_id":               strings.TrimSpace(issue.Project.ID),
 		"project_key":              strings.TrimSpace(issue.Project.Key),
-		"project_name":             "",
-		"project_name_present":     strings.TrimSpace(issue.Project.Name) != "",
+		"project_name":             projectName,
+		"project_name_present":     projectName != "",
 		"assignee_account_id":      "",
 		"assignee_display_name":    "",
 		"assignee_present":         referencePresent(issue.Assignee),
@@ -56,9 +58,9 @@ func buildRecordFact(ctx FactContext, issue Issue) (sdk.Fact, error) {
 		"created_at":               formatTime(issue.CreatedAt),
 		"updated_at":               formatTime(issue.UpdatedAt),
 		"resolved_at":              formatTime(issue.ResolvedAt),
-		"self_url":                 "",
+		"self_url":                 selfURL,
 		"self_url_fingerprint":     urlFingerprint(selfURL),
-		"source_url":               "",
+		"source_url":               sourceURL,
 		"source_url_fingerprint":   urlFingerprint(sourceURL),
 	}
 	if err := mergeContractPayload(payload, func() (map[string]any, error) {
@@ -67,16 +69,16 @@ func buildRecordFact(ctx FactContext, issue Issue) (sdk.Fact, error) {
 			ProviderWorkItemID:     issueID,
 			WorkItemKey:            issueKey,
 			RedactionPolicyVersion: stringPtr(redactionPolicyVersion),
-			Summary:                stringPtr(""),
-			SummaryPresent:         boolPtr(strings.TrimSpace(issue.Summary) != ""),
+			Summary:                stringPtr(summary),
+			SummaryPresent:         boolPtr(summary != ""),
 			IssueTypeID:            stringPtr(strings.TrimSpace(issue.IssueType.ID)),
-			IssueTypeName:          stringPtr(strings.TrimSpace(issue.IssueType.Name)),
+			IssueTypeName:          stringPtr(scrubEmails(strings.TrimSpace(issue.IssueType.Name))),
 			StatusID:               stringPtr(strings.TrimSpace(issue.Status.ID)),
-			StatusName:             stringPtr(strings.TrimSpace(issue.Status.Name)),
+			StatusName:             stringPtr(scrubEmails(strings.TrimSpace(issue.Status.Name))),
 			ProjectID:              stringPtr(strings.TrimSpace(issue.Project.ID)),
 			ProjectKey:             stringPtr(strings.TrimSpace(issue.Project.Key)),
-			ProjectName:            stringPtr(""),
-			ProjectNamePresent:     boolPtr(strings.TrimSpace(issue.Project.Name) != ""),
+			ProjectName:            stringPtr(projectName),
+			ProjectNamePresent:     boolPtr(projectName != ""),
 			AssigneeAccountID:      stringPtr(""),
 			AssigneeDisplayName:    stringPtr(""),
 			AssigneePresent:        boolPtr(referencePresent(issue.Assignee)),
@@ -86,16 +88,57 @@ func buildRecordFact(ctx FactContext, issue Issue) (sdk.Fact, error) {
 			CreatedAt:              stringPtr(formatTime(issue.CreatedAt)),
 			UpdatedAt:              stringPtr(formatTime(issue.UpdatedAt)),
 			ResolvedAt:             stringPtr(formatTime(issue.ResolvedAt)),
-			SelfURL:                stringPtr(""),
+			SelfURL:                stringPtr(selfURL),
 			SelfURLFingerprint:     stringPtr(urlFingerprint(selfURL)),
-			SourceURL:              stringPtr(""),
+			SourceURL:              stringPtr(sourceURL),
 			SourceURLFingerprint:   stringPtr(urlFingerprint(sourceURL)),
 			CollectorInstanceID:    stringPtr(ctx.CollectorInstanceID),
+			Priority:               optionalStringPtr(scrubEmails(issue.Priority)),
+			Resolution:             optionalStringPtr(scrubEmails(issue.Resolution)),
+			Labels:                 scrubEmailsSlice(issue.Labels),
+			Components:             scrubEmailsSlice(issue.Components),
+			FixVersions:            scrubEmailsSlice(issue.FixVersions),
+			ParentKey:              optionalStringPtr(issue.ParentKey),
+			EpicKey:                optionalStringPtr(issue.EpicKey),
+			SprintName:             optionalStringPtr(scrubEmails(issue.SprintName)),
+			SprintState:            optionalStringPtr(scrubEmails(issue.SprintState)),
+			SubtaskKeys:            cleanStrings(issue.SubtaskKeys),
+			IssueLinks:             workItemIssueLinks(issue.IssueLinks),
 		})
 	}); err != nil {
 		return sdk.Fact{}, err
 	}
 	return workItemFact(ctx, FactKindRecord, stableFactKey, payload, issueID, ctx.SourceURI), nil
+}
+
+func optionalStringPtr(value string) *string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
+func workItemIssueLinks(links []IssueLink) []workitemv1.WorkItemIssueLink {
+	if len(links) == 0 {
+		return nil
+	}
+	out := make([]workitemv1.WorkItemIssueLink, 0, len(links))
+	for _, link := range links {
+		if strings.TrimSpace(link.TargetWorkItemKey) == "" {
+			continue
+		}
+		out = append(out, workitemv1.WorkItemIssueLink{
+			LinkType:          optionalStringPtr(scrubEmails(link.LinkType)),
+			Direction:         optionalStringPtr(link.Direction),
+			TargetWorkItemKey: optionalStringPtr(link.TargetWorkItemKey),
+			TargetSummary:     optionalStringPtr(scrubEmails(link.TargetSummary)),
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // buildTransitionFact converts one Jira changelog item into a source
@@ -108,14 +151,20 @@ func buildTransitionFact(ctx FactContext, transition Transition) (sdk.Fact, erro
 	if changelogID == "" {
 		return sdk.Fact{}, fmt.Errorf("jira changelog id is required")
 	}
-	stableFactKey := stableid.StableID(FactKindTransition, map[string]any{
+	from, to := transitionValues(transition)
+	keyInput := map[string]any{
 		"provider":     ProviderJiraCloud,
 		"scope_id":     ctx.ScopeID,
 		"issue_id":     strings.TrimSpace(transition.IssueID),
 		"changelog_id": changelogID,
 		"field":        strings.TrimSpace(transition.Field),
-	})
-	from, to := transitionValues(transition)
+	}
+	if transition.ItemIndex > 0 {
+		keyInput["item_index"] = transition.ItemIndex
+		keyInput["from"] = from
+		keyInput["to"] = to
+	}
+	stableFactKey := stableid.StableID(FactKindTransition, keyInput)
 	payload := map[string]any{
 		"collector_instance_id":    ctx.CollectorInstanceID,
 		"provider":                 ProviderJiraCloud,
@@ -123,7 +172,7 @@ func buildTransitionFact(ctx FactContext, transition Transition) (sdk.Fact, erro
 		"provider_changelog_id":    changelogID,
 		"provider_work_item_id":    strings.TrimSpace(transition.IssueID),
 		"work_item_key":            strings.TrimSpace(transition.IssueKey),
-		"field":                    strings.TrimSpace(transition.Field),
+		"field":                    scrubEmails(strings.TrimSpace(transition.Field)),
 		"from":                     from,
 		"to":                       to,
 		"value_redacted":           transition.ValueRedacted,
@@ -140,7 +189,7 @@ func buildTransitionFact(ctx FactContext, transition Transition) (sdk.Fact, erro
 			RedactionPolicyVersion: stringPtr(redactionPolicyVersion),
 			ProviderWorkItemID:     stringPtr(strings.TrimSpace(transition.IssueID)),
 			WorkItemKey:            stringPtr(strings.TrimSpace(transition.IssueKey)),
-			Field:                  stringPtr(strings.TrimSpace(transition.Field)),
+			Field:                  stringPtr(scrubEmails(strings.TrimSpace(transition.Field))),
 			From:                   stringPtr(from),
 			To:                     stringPtr(to),
 			ValueRedacted:          boolPtr(transition.ValueRedacted),
@@ -157,13 +206,16 @@ func buildTransitionFact(ctx FactContext, transition Transition) (sdk.Fact, erro
 	return workItemFact(ctx, FactKindTransition, stableFactKey, payload, changelogID, ctx.SourceURI), nil
 }
 
-// buildExternalLinkFact converts one Jira remote link into a source
-// fact.
+// buildExternalLinkFact converts one Jira remote link or dev-status link into
+// a source fact.
 func buildExternalLinkFact(ctx FactContext, link ExternalLink) (sdk.Fact, error) {
 	if err := validateFactContext(ctx); err != nil {
 		return sdk.Fact{}, err
 	}
-	sanitizedURL := sanitizeURL(link.Object.URL)
+	rawURL := strings.TrimSpace(firstNonBlank(link.Object.URL, link.PullRequestURL, link.RepositoryURL))
+	sanitizedURL, urlChanged := sanitizeURLWithRedaction(rawURL)
+	sanitizedPRURL := sanitizeURL(link.PullRequestURL)
+	sanitizedRepoURL := sanitizeURL(link.RepositoryURL)
 	fingerprint := firstNonBlank(link.URLFingerprint, urlFingerprint(sanitizedURL))
 	recordID := firstNonBlank(link.ID, link.GlobalID, fingerprint)
 	if recordID == "" {
@@ -175,6 +227,10 @@ func buildExternalLinkFact(ctx FactContext, link ExternalLink) (sdk.Fact, error)
 		"issue_id":       strings.TrimSpace(link.IssueID),
 		"remote_link_id": recordID,
 	})
+	title := scrubEmails(strings.TrimSpace(link.Object.Title))
+	branchName := scrubEmails(strings.TrimSpace(link.BranchName))
+	urlRedacted := link.URLRedacted || urlChanged
+	linkSource := firstNonBlank(link.LinkSource, "remote_link")
 	payload := map[string]any{
 		"collector_instance_id":    ctx.CollectorInstanceID,
 		"provider":                 ProviderJiraCloud,
@@ -182,25 +238,22 @@ func buildExternalLinkFact(ctx FactContext, link ExternalLink) (sdk.Fact, error)
 		"provider_remote_link_id":  strings.TrimSpace(link.ID),
 		"provider_work_item_id":    strings.TrimSpace(link.IssueID),
 		"work_item_key":            strings.TrimSpace(link.IssueKey),
-		"global_id":                strings.TrimSpace(link.GlobalID),
-		"application_name":         strings.TrimSpace(link.Application.Name),
-		"application_type":         strings.TrimSpace(link.Application.Type),
-		"relationship":             strings.TrimSpace(link.Relationship),
-		"url":                      "",
-		"url_present":              strings.TrimSpace(link.Object.URL) != "",
+		"global_id":                scrubEmails(strings.TrimSpace(link.GlobalID)),
+		"application_name":         scrubEmails(strings.TrimSpace(link.Application.Name)),
+		"application_type":         scrubEmails(strings.TrimSpace(link.Application.Type)),
+		"relationship":             scrubEmails(strings.TrimSpace(link.Relationship)),
+		"url":                      sanitizedURL,
+		"url_present":              rawURL != "",
 		"url_fingerprint":          fingerprint,
-		"url_redacted":             link.URLRedacted || strings.TrimSpace(link.Object.URL) != "",
-		"title":                    "",
-		"title_present":            strings.TrimSpace(link.Object.Title) != "",
+		"url_redacted":             urlRedacted,
+		"title":                    title,
+		"title_present":            title != "",
 		"summary":                  "",
 		"summary_present":          strings.TrimSpace(link.Object.Summary) != "",
 		"correlation_anchor_class": externalLinkAnchorClass(link),
 		"provider_support_state":   externalLinkSupportState(link),
+		"link_source":              linkSource,
 	}
-	// Resolve the typed PR/MR URL to a canonical repository id BEFORE the raw
-	// URL is dropped above. Persist the durable id only on a confident
-	// canonicalization; ambiguous or non-repository links omit the field
-	// entirely rather than store a guessed id. The raw URL stays redacted.
 	if repoID := linkedRepositoryID(link); repoID != "" {
 		payload["linked_repository_id"] = repoID
 	}
@@ -211,22 +264,28 @@ func buildExternalLinkFact(ctx FactContext, link ExternalLink) (sdk.Fact, error)
 			ProviderRemoteLinkID:   stringPtr(strings.TrimSpace(link.ID)),
 			ProviderWorkItemID:     stringPtr(strings.TrimSpace(link.IssueID)),
 			WorkItemKey:            stringPtr(strings.TrimSpace(link.IssueKey)),
-			GlobalID:               stringPtr(strings.TrimSpace(link.GlobalID)),
-			ApplicationName:        stringPtr(strings.TrimSpace(link.Application.Name)),
-			ApplicationType:        stringPtr(strings.TrimSpace(link.Application.Type)),
-			Relationship:           stringPtr(strings.TrimSpace(link.Relationship)),
-			URL:                    stringPtr(""),
-			URLPresent:             boolPtr(strings.TrimSpace(link.Object.URL) != ""),
+			GlobalID:               stringPtr(scrubEmails(strings.TrimSpace(link.GlobalID))),
+			ApplicationName:        stringPtr(scrubEmails(strings.TrimSpace(link.Application.Name))),
+			ApplicationType:        stringPtr(scrubEmails(strings.TrimSpace(link.Application.Type))),
+			Relationship:           stringPtr(scrubEmails(strings.TrimSpace(link.Relationship))),
+			URL:                    stringPtr(sanitizedURL),
+			URLPresent:             boolPtr(rawURL != ""),
 			URLFingerprint:         stringPtr(fingerprint),
-			URLRedacted:            boolPtr(link.URLRedacted || strings.TrimSpace(link.Object.URL) != ""),
-			Title:                  stringPtr(""),
-			TitlePresent:           boolPtr(strings.TrimSpace(link.Object.Title) != ""),
+			URLRedacted:            boolPtr(urlRedacted),
+			Title:                  stringPtr(title),
+			TitlePresent:           boolPtr(title != ""),
 			Summary:                stringPtr(""),
 			SummaryPresent:         boolPtr(strings.TrimSpace(link.Object.Summary) != ""),
 			AnchorClass:            stringPtr(externalLinkAnchorClass(link)),
 			ProviderSupportState:   stringPtr(externalLinkSupportState(link)),
 			LinkedRepositoryID:     optionalStringPtrFromPayload(payload, "linked_repository_id"),
 			CollectorInstanceID:    stringPtr(ctx.CollectorInstanceID),
+			CommitSHA:              optionalStringPtr(link.CommitSHA),
+			BranchName:             optionalStringPtr(branchName),
+			PullRequestURL:         optionalStringPtr(sanitizedPRURL),
+			SanitizedURL:           optionalStringPtr(sanitizedURL),
+			RepositoryURL:          optionalStringPtr(sanitizedRepoURL),
+			LinkSource:             stringPtr(linkSource),
 		})
 	}); err != nil {
 		return sdk.Fact{}, err

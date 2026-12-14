@@ -254,6 +254,12 @@
       "body": [],
       "status": 200
     },
+    "GET /rest/api/3/myself": {
+      "body": {
+        "timeZone": "UTC"
+      },
+      "status": 200
+    },
     "GET /rest/api/3/project/search?maxResults=100&startAt=0": {
       "body": {
         "isLast": true,
@@ -386,6 +392,104 @@
       },
       "status": 200
     },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=GitHub&dataType=pullrequest&issueId=10001": {
+      "body": {
+        "detail": [
+          {
+            "_instance": {
+              "name": "GitHub",
+              "type": "GitHub"
+            },
+            "pullRequests": [
+              {
+                "id": "#42",
+                "name": "Fix deploy rollout",
+                "repositoryUrl": "https://github.com/Eshu-HQ/Eshu",
+                "source": {
+                  "branch": "fix/deploy-rollout"
+                },
+                "status": "OPEN",
+                "url": "https://github.com/Eshu-HQ/Eshu/pull/42?token=devleak#diff"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/detail?applicationType=GitHub&dataType=repository&issueId=10001": {
+      "body": {
+        "detail": [
+          {
+            "_instance": {
+              "name": "GitHub",
+              "type": "GitHub"
+            },
+            "repositories": [
+              {
+                "commits": [
+                  {
+                    "displayId": "0123456",
+                    "id": "0123456789abcdef0123456789abcdef01234567",
+                    "url": "https://github.com/Eshu-HQ/Eshu/commit/0123456789abcdef0123456789abcdef01234567?token=devleak"
+                  }
+                ],
+                "name": "Eshu",
+                "url": "https://github.com/Eshu-HQ/Eshu"
+              }
+            ]
+          }
+        ]
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/summary?issueId=10001": {
+      "body": {
+        "summary": {
+          "pullrequest": {
+            "byInstanceType": {
+              "GitHub": {
+                "count": 1
+              }
+            }
+          },
+          "repository": {
+            "byInstanceType": {
+              "GitHub": {
+                "count": 1
+              }
+            }
+          }
+        }
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/summary?issueId=10002": {
+      "body": {
+        "summary": {
+          "pullrequest": {
+            "byInstanceType": {}
+          },
+          "repository": {
+            "byInstanceType": {}
+          }
+        }
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/summary?issueId=10003": {
+      "body": {
+        "summary": {
+          "pullrequest": {
+            "byInstanceType": {}
+          },
+          "repository": {
+            "byInstanceType": {}
+          }
+        }
+      },
+      "status": 200
+    },
     "POST /rest/api/3/search/jql#": {
       "body": {
         "isLast": false,
@@ -396,10 +500,60 @@
                 "accountId": "acct-1",
                 "displayName": "Person 1"
               },
+              "components": [
+                {
+                  "id": "200",
+                  "name": "ingress"
+                }
+              ],
               "created": "2026-09-01T10:00:00.000+0000",
+              "fixVersions": [
+                {
+                  "id": "300",
+                  "name": "2026.12"
+                }
+              ],
+              "issuelinks": [
+                {
+                  "id": "9001",
+                  "outwardIssue": {
+                    "fields": {
+                      "summary": "Second"
+                    },
+                    "id": "10002",
+                    "key": "ESHU-2"
+                  },
+                  "type": {
+                    "id": "10000",
+                    "inward": "is blocked by",
+                    "name": "Blocks",
+                    "outward": "blocks"
+                  }
+                }
+              ],
               "issuetype": {
                 "id": "10002",
                 "name": "Task"
+              },
+              "labels": [
+                "payments",
+                "tls"
+              ],
+              "parent": {
+                "fields": {
+                  "issuetype": {
+                    "hierarchyLevel": 1,
+                    "id": "10000",
+                    "name": "Epic"
+                  },
+                  "summary": "Platform Hardening"
+                },
+                "id": "10000",
+                "key": "ESHU-100"
+              },
+              "priority": {
+                "id": "2",
+                "name": "High"
               },
               "project": {
                 "id": "10000",
@@ -411,11 +565,22 @@
                 "displayName": "Person 2"
               },
               "resolutiondate": null,
+              "sprint": {
+                "id": 42,
+                "name": "Ops Sprint 42",
+                "state": "active"
+              },
               "status": {
                 "id": "3",
                 "name": "In Progress"
               },
-              "summary": "Fix deploy <b>&amp; secret summary",
+              "subtasks": [
+                {
+                  "id": "10004",
+                  "key": "ESHU-4"
+                }
+              ],
+              "summary": "Fix deploy <b>&amp; release rollout",
               "updated": "2026-09-30T11:30:00.000+0000"
             },
             "id": "10001",
@@ -441,6 +606,10 @@
               "reporter": {
                 "accountId": "acct-2",
                 "displayName": "Person 2"
+              },
+              "resolution": {
+                "id": "10000",
+                "name": "Done"
               },
               "resolutiondate": "2026-09-30T12:00:00.000+0000",
               "status": {

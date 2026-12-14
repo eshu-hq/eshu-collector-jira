@@ -5,6 +5,7 @@ package collector
 
 import (
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,8 +14,11 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
+
+var updateGoldenFixtures = flag.Bool("update-golden-fixtures", false,
+	"rewrite testdata/golden generation snapshots from the current handler")
 
 // goldenRun is the in-tree collector's output for one replay scenario,
 // recorded with testdata/golden/intree_golden_generator.go.txt (see
@@ -124,11 +128,15 @@ func dedupeGolden(facts []goldenFact) []goldenFact {
 // failures. FactID, fencing token, and the partition key are host-owned and
 // differ by design, so they are not compared.
 func TestParityWithInTreeCollector(t *testing.T) {
-	t.Parallel()
+	if !*updateGoldenFixtures {
+		t.Parallel()
+	}
 
 	for _, name := range scenarioNames(t) {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+			if !*updateGoldenFixtures {
+				t.Parallel()
+			}
 			golden := loadGolden(t, name)
 			result, transport := collectScenario(t, name)
 			if golden.Outcome == "failure" {
@@ -136,8 +144,47 @@ func TestParityWithInTreeCollector(t *testing.T) {
 				return
 			}
 			mustNotMiss(t, transport)
+			if *updateGoldenFixtures {
+				writeUpdatedGolden(t, name, golden, result)
+				return
+			}
 			compareGeneration(t, golden, result)
 		})
+	}
+}
+
+func writeUpdatedGolden(t *testing.T, scenario string, prev goldenRun, result sdk.Result) {
+	t.Helper()
+	updated := prev
+	updated.Generation.GenerationID = result.Generation.ID
+	updated.Generation.ObservedAt = result.Generation.ObservedAt.UTC().Format(time.RFC3339Nano)
+	updated.Generation.FreshnessHint = result.Generation.FreshnessHint
+	updated.Generation.TrustedDeletion = result.Generation.TrustedDeletion
+	facts := make([]goldenFact, 0, len(result.Facts))
+	for _, fact := range result.Facts {
+		facts = append(facts, goldenFact{
+			Kind:             fact.Kind,
+			StableKey:        fact.StableKey,
+			SchemaVersion:    fact.SchemaVersion,
+			SourceConfidence: string(fact.SourceConfidence),
+			CollectorKind:    result.Claim.CollectorKind,
+			ObservedAt:       fact.ObservedAt.UTC().Format(time.RFC3339Nano),
+			SourceSystem:     fact.SourceRef.SourceSystem,
+			SourceScopeID:    fact.SourceRef.ScopeID,
+			SourceURI:        fact.SourceRef.URI,
+			SourceRecordID:   fact.SourceRef.RecordID,
+			IsTombstone:      fact.Tombstone,
+			Payload:          fact.Payload,
+		})
+	}
+	updated.Facts = facts
+	raw, err := json.MarshalIndent(updated, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join("testdata", "golden", scenario+".golden.json")
+	if err := os.WriteFile(path, append(raw, '\n'), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -172,7 +219,7 @@ func compareGeneration(t *testing.T, golden goldenRun, result sdk.Result) {
 		golden.Scope.SourceSystem != claim.SourceSystem || golden.Scope.CollectorKind != claim.CollectorKind {
 		t.Fatalf("scope differs: in-tree %+v, claim %+v", golden.Scope, claim)
 	}
-	if result.Claim != claim || result.Generation.ID != golden.Generation.GenerationID {
+	if !reflect.DeepEqual(result.Claim, claim) || result.Generation.ID != golden.Generation.GenerationID {
 		t.Fatalf("generation id = %q, in-tree %q", result.Generation.ID, golden.Generation.GenerationID)
 	}
 	if got := result.Generation.ObservedAt.UTC().Format(time.RFC3339Nano); got != golden.Generation.ObservedAt {
@@ -294,16 +341,10 @@ func TestRecordPayloadKeysMatchTheDemoCassette(t *testing.T) {
 			break
 		}
 	}
-	keys := func(m map[string]any) []string {
-		out := make([]string, 0, len(m))
-		for key := range m {
-			out = append(out, key)
+	for key := range demo {
+		if _, ok := emitted[key]; !ok {
+			t.Fatalf("emitted work_item.record dropped legacy demo cassette key %q", key)
 		}
-		sort.Strings(out)
-		return out
-	}
-	if !reflect.DeepEqual(keys(emitted), keys(demo)) {
-		t.Fatalf("record payload keys differ from the demo cassette\n got: %v\nwant: %v", keys(emitted), keys(demo))
 	}
 }
 

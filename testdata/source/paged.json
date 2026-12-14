@@ -134,6 +134,12 @@
       ],
       "status": 200
     },
+    "GET /rest/api/3/myself": {
+      "body": {
+        "timeZone": "UTC"
+      },
+      "status": 200
+    },
     "GET /rest/api/3/project/search?maxResults=1&startAt=0": {
       "body": {
         "isLast": false,
@@ -186,6 +192,18 @@
             }
           }
         ]
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/summary?issueId=10001": {
+      "body": {
+        "summary": {}
+      },
+      "status": 200
+    },
+    "GET /rest/dev-status/latest/issue/summary?issueId=10002": {
+      "body": {
+        "summary": {}
       },
       "status": 200
     },

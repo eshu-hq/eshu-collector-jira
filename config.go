@@ -43,18 +43,20 @@ func configErrorf(format string, args ...any) error {
 
 // TargetConfig describes one Jira Cloud site target.
 type TargetConfig struct {
-	Provider        string
-	ScopeID         string
-	SiteID          string
-	BaseURL         string
-	Email           string
-	Token           string
-	JQL             string
-	IssueLimit      int
-	UpdatedLookback time.Duration
-	ChangelogLimit  int
-	RemoteLinkLimit int
-	MetadataLimit   int
+	Provider                 string
+	ScopeID                  string
+	SiteID                   string
+	BaseURL                  string
+	Email                    string
+	Token                    string
+	JQL                      string
+	IssueLimit               int
+	UpdatedLookback          time.Duration
+	ChangelogLimit           int
+	RemoteLinkLimit          int
+	MetadataLimit            int
+	DisableDevStatus         bool
+	DevStatusApplicationType string
 }
 
 // String returns a redacted summary so a stray %v or %s never prints the
@@ -75,19 +77,21 @@ type Settings struct {
 // activationConfig is the activation `config` map for one Jira target. The
 // field names mirror the in-tree collector's per-target JSON.
 type activationConfig struct {
-	Provider        string `json:"provider"`
-	ScopeID         string `json:"scope_id"`
-	SiteID          string `json:"site_id"`
-	BaseURL         string `json:"base_url"`
-	EmailEnv        string `json:"email_env"`
-	TokenEnv        string `json:"token_env"`
-	JQL             string `json:"jql"`
-	JQLEnv          string `json:"jql_env"`
-	IssueLimit      int    `json:"issue_limit"`
-	UpdatedLookback string `json:"updated_lookback"`
-	ChangelogLimit  int    `json:"changelog_limit"`
-	RemoteLinkLimit int    `json:"remote_link_limit"`
-	MetadataLimit   int    `json:"metadata_limit"`
+	Provider                 string `json:"provider"`
+	ScopeID                  string `json:"scope_id"`
+	SiteID                   string `json:"site_id"`
+	BaseURL                  string `json:"base_url"`
+	EmailEnv                 string `json:"email_env"`
+	TokenEnv                 string `json:"token_env"`
+	JQL                      string `json:"jql"`
+	JQLEnv                   string `json:"jql_env"`
+	IssueLimit               int    `json:"issue_limit"`
+	UpdatedLookback          string `json:"updated_lookback"`
+	ChangelogLimit           int    `json:"changelog_limit"`
+	RemoteLinkLimit          int    `json:"remote_link_limit"`
+	MetadataLimit            int    `json:"metadata_limit"`
+	IncludeDevStatus         *bool  `json:"include_dev_status"`
+	DevStatusApplicationType string `json:"dev_status_application_type"`
 	// AllowEmptySuccessor is accepted only as false: the published SDK
 	// result type cannot carry the trusted-deletion attestation yet.
 	AllowEmptySuccessor bool          `json:"allow_empty_successor"`
@@ -196,20 +200,44 @@ func buildTarget(cfg activationConfig, claimScopeID string, getenv func(string) 
 	if err != nil {
 		return TargetConfig{}, err
 	}
+	if err := validateTargetLimits(cfg); err != nil {
+		return TargetConfig{}, err
+	}
+	disableDevStatus := cfg.IncludeDevStatus != nil && !*cfg.IncludeDevStatus
 	return TargetConfig{
-		Provider:        provider,
-		ScopeID:         scopeID,
-		SiteID:          siteID,
-		BaseURL:         baseURL,
-		Email:           email,
-		Token:           token,
-		JQL:             jql,
-		IssueLimit:      cfg.IssueLimit,
-		UpdatedLookback: lookback,
-		ChangelogLimit:  cfg.ChangelogLimit,
-		RemoteLinkLimit: cfg.RemoteLinkLimit,
-		MetadataLimit:   cfg.MetadataLimit,
+		Provider:                 provider,
+		ScopeID:                  scopeID,
+		SiteID:                   siteID,
+		BaseURL:                  baseURL,
+		Email:                    email,
+		Token:                    token,
+		JQL:                      jql,
+		IssueLimit:               cfg.IssueLimit,
+		UpdatedLookback:          lookback,
+		ChangelogLimit:           cfg.ChangelogLimit,
+		RemoteLinkLimit:          cfg.RemoteLinkLimit,
+		MetadataLimit:            cfg.MetadataLimit,
+		DisableDevStatus:         disableDevStatus,
+		DevStatusApplicationType: strings.TrimSpace(cfg.DevStatusApplicationType),
 	}, nil
+}
+
+func validateTargetLimits(cfg activationConfig) error {
+	for _, field := range []struct {
+		name    string
+		value   int
+		ceiling int
+	}{
+		{"issue_limit", cfg.IssueLimit, maxIssueLimit},
+		{"changelog_limit", cfg.ChangelogLimit, maxChangelogLimit},
+		{"remote_link_limit", cfg.RemoteLinkLimit, maxRemoteLinkLimit},
+		{"metadata_limit", cfg.MetadataLimit, maxMetadataLimit},
+	} {
+		if field.value < 0 || field.value > field.ceiling {
+			return configErrorf("%s must be between 0 and %d", field.name, field.ceiling)
+		}
+	}
+	return nil
 }
 
 // maxEnvNameLength bounds an environment variable name. Real names are short;

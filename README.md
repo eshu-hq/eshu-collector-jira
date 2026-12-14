@@ -57,13 +57,13 @@ claims and commits, so this program never stores anything itself.
 
 These are neighbours, not extra build dependencies beyond what's pinned
 in `go.mod` (see [configuration](docs/reference/configuration.md) for the exact
-pins). The SDK modules this build actually uses,
-`github.com/eshu-hq/eshu/sdk/go/collector` and
-`github.com/eshu-hq/eshu/sdk/go/factschema` at `v0.2.0`, live in the
-Eshu core repo, not in a separate SDK repo.
+pins). The SDK modules this build uses are
+`github.com/eshu-hq/eshu-sdk/collector` (`v0.2.0-rc.4`) and
+`github.com/eshu-hq/eshu-sdk/factschema` (`v0.1.0-rc.25`).
 
-- [Eshu core](https://github.com/eshu-hq/eshu) runs this collector and
-  holds those SDK modules.
+- [Eshu core](https://github.com/eshu-hq/eshu) runs this collector.
+- [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) holds the published collector
+  and factschema Go SDK modules.
 - [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) has deployment
   examples. It's related reading only; nothing here depends on it.
 - [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), and the 31-repo [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md).

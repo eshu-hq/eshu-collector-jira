@@ -14,7 +14,7 @@ import (
 )
 
 // coreModulePath is the Eshu core module. The published SDK modules live under
-// github.com/eshu-hq/eshu/sdk, a different prefix.
+// github.com/eshu-hq/eshu-sdk, a different repository prefix.
 const coreModulePath = "github.com/eshu-hq/eshu/go"
 
 // TestImportBoundaryRejectsCoreAndCrossCollectorImports is the CI gate that
@@ -38,8 +38,8 @@ func TestImportBoundaryRejectsCoreAndCrossCollectorImports(t *testing.T) {
 func allowedImportPrefixes(module string) []string {
 	return []string{
 		module,
-		"github.com/eshu-hq/eshu/sdk/go/collector",
-		"github.com/eshu-hq/eshu/sdk/go/factschema",
+		"github.com/eshu-hq/eshu-sdk/collector",
+		"github.com/eshu-hq/eshu-sdk/factschema",
 		"gopkg.in/yaml.v3",
 	}
 }
@@ -170,7 +170,7 @@ func TestForbiddenGoModEntriesDetectsEveryForm(t *testing.T) {
 		want  []string
 	}{
 		"clean": {
-			goMod: "module x\n\nrequire (\n\tgithub.com/eshu-hq/eshu/sdk/go/collector v0.2.0\n\tgopkg.in/yaml.v3 v3.0.1\n)\n",
+			goMod: "module x\n\nrequire (\n\tgithub.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4\n\tgithub.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.25\n\tgopkg.in/yaml.v3 v3.0.1\n)\n",
 		},
 		"core in a block": {
 			goMod: "module x\n\nrequire (\n\t" + coreModulePath + " v0.0.1\n)\n",
