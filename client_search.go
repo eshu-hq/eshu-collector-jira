@@ -204,7 +204,7 @@ func issueInWindow(updatedAt time.Time, window CollectionWindow) bool {
 	if !window.Since.IsZero() && updatedAt.Before(window.Since) {
 		return false
 	}
-	if !window.Until.IsZero() && !updatedAt.Before(window.Until) {
+	if !window.Until.IsZero() && updatedAt.After(window.Until) {
 		return false
 	}
 	return true

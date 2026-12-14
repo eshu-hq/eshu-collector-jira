@@ -237,13 +237,13 @@ func TestMyselfTimezoneFormatsJQLAndFallsBackWithClientFilter(t *testing.T) {
 		if !strings.Contains(gotJQL, wantClause) {
 			t.Fatalf("buffered JQL = %q, want %q", gotJQL, wantClause)
 		}
-		// Client-side [Since, Until) keeps OPS-2 (==Since) and OPS-3, drops OPS-1 (<Since), OPS-4 (==Until), OPS-5 (>Until).
+		// Client-side [Since, Until] matches JQL inclusive <=: keeps OPS-2 (==Since), OPS-3, OPS-4 (==Until); drops OPS-1 (<Since), OPS-5 (>Until).
 		var gotKeys []string
 		for _, issue := range res.Issues {
 			gotKeys = append(gotKeys, issue.Key)
 		}
-		if !reflect.DeepEqual(gotKeys, []string{"OPS-2", "OPS-3"}) {
-			t.Fatalf("filtered issue keys = %v, want [OPS-2 OPS-3]", gotKeys)
+		if !reflect.DeepEqual(gotKeys, []string{"OPS-2", "OPS-3", "OPS-4"}) {
+			t.Fatalf("filtered issue keys = %v, want [OPS-2 OPS-3 OPS-4]", gotKeys)
 		}
 	})
 }
