@@ -1,7 +1,5 @@
 # eshu-collector-jira
 
-Status: pre-release. Please don't rely on it in production yet.
-
 In a nutshell: this little program reads work items from one Jira Cloud
 site and hands Eshu a checked, redacted summary of what it found. Eshu is
 the core system, and a collector is just a helper that reads one outside
@@ -37,6 +35,45 @@ The collector gets no database, graph, queue, or lease handle of its own.
 The host builds the final fact envelope, checks the result, and owns
 claims and commits, so this program never stores anything itself.
 
+## Quickstart
+
+Smoke-test the binary locally with the committed example request. The
+placeholder `base_url` in [request.example.json](request.example.json)
+points at `http://127.0.0.1:3100`; replace it with
+`https://<your-site>.atlassian.net` and set real credentials before
+expecting facts:
+
+```bash
+export JIRA_EMAIL=bot@example.invalid
+export JIRA_API_TOKEN=example-api-token
+go run ./cmd/collector --sdk-stdio < request.example.json > result.json
+```
+
+One request goes in on stdin, one result comes out on stdout; that is
+the only serving mode. With the placeholder address the command still
+exits 0 with a bounded `retryable` result, which proves the request
+decodes and the config resolves. Without `JIRA_API_TOKEN` set it exits
+0 with a terminal `invalid_config` result instead. To enable one
+activation per site, copy [config.example.yaml](config.example.yaml),
+record the grants in [grant.example.json](grant.example.json), then run
+`eshu component enable dev.eshu.collector.jira --instance jira-example --claims --config config.example.yaml`.
+See [getting started](docs/getting-started/README.md) for the full
+path and `make ci` below for the local checks.
+
+## Authentication
+
+Jira Cloud uses HTTP basic auth with your Atlassian account email and
+an API token: `email_env` and `token_env` name the environment
+variables that hold them (for example `JIRA_EMAIL` and
+`JIRA_API_TOKEN`), and the collector sends
+`Authorization: Basic base64(email:token)`. Leave `email_env` unset and
+the same token is sent as `Authorization: Bearer <token>` instead;
+there is no OAuth option. Use a dedicated service account whose API
+token only needs read access: the Browse Projects permission (and View
+Issues where issue security applies) on every project your JQL selects.
+Full detail is in the
+[configuration reference](docs/reference/configuration.md).
+
 ## Documentation
 
 | Page | What's in it |
@@ -51,6 +88,7 @@ claims and commits, so this program never stores anything itself.
 | [Example config](config.example.yaml) | A full activation config you can copy and adapt |
 | [Manifest](manifest.yaml) | Component identity, fact list, and the core version range |
 | [Grant requests](grant.example.json) | The nine producer grants this component asks core for |
+| [Example request](request.example.json) | A sanitized host request for the local smoke test |
 | [Contributing](CONTRIBUTING.md) | The local check to run before you push |
 
 ## Related repos
@@ -74,8 +112,9 @@ Run `make ci` and you've run the same lint, test, and race checks CI runs.
 
 ## Contributing, security, and license
 
-Contributing notes live in [CONTRIBUTING.md](CONTRIBUTING.md). There's
-no separate security policy file yet, so please don't open a public
-issue for a suspected vulnerability or a credential leak; tell the
-maintainers privately instead. The license is MIT, in
-[LICENSE](LICENSE).
+Contributing notes live in [CONTRIBUTING.md](CONTRIBUTING.md). Report
+security problems privately through [GitHub Private Vulnerability
+Reporting](https://github.com/eshu-hq/eshu/security/advisories/new); see
+the [organization security policy](https://github.com/eshu-hq/.github/blob/main/SECURITY.md).
+Do not open a public issue for a vulnerability or a credential leak.
+The license is MIT, in [LICENSE](LICENSE).

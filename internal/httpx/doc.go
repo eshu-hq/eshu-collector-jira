@@ -9,7 +9,7 @@
 // collector cannot import. Only what the Jira client uses is copied; the
 // in-process retry loop is omitted because the extension host owns retries by
 // releasing and reclaiming the claim. Replace this package with the published
-// eshu-sdk helpers when eshu-hq/eshu#8851 lands.
+// eshu-sdk helpers when they are published.
 //
 // One deliberate hardening differs from the in-tree helper: response bodies
 // are read through a size cap (MaxResponseBytes), so a hostile or

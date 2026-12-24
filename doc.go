@@ -2,15 +2,14 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package collector is the Eshu Jira work-item collector, extracted from the
-// Eshu core repository (eshu-hq/eshu#8858).
+// Eshu core repository.
 //
 // It runs through the Eshu component-extension host with the process runner:
 // the host passes one bounded collector-sdk/v1alpha1 request on stdin and the
 // collector returns one result on stdout. A claim names a Jira site scope; the
 // collector reads changed issues, changelogs, remote links, and project,
 // issue-type, status, workflow, and field metadata through bounded Jira Cloud
-// REST calls, and emits the nine core work_item.* fact kinds. It is
-// pre-release and holds no producer authority until its reviewed cutover.
+// REST calls, and emits the nine core work_item.* fact kinds.
 //
 // Boundary: this package imports only the published SDK modules
 // (github.com/eshu-hq/eshu-sdk/collector, github.com/eshu-hq/eshu-sdk/factschema),

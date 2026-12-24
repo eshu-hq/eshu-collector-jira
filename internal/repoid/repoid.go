@@ -10,8 +10,7 @@
 // what core stores for every repository, so the golden table in
 // golden_table_test.go pins this copy against values produced by the in-tree
 // functions. Replace this package with a published eshu-sdk helper when one
-// exists (request it on eshu-hq/eshu#8851, alongside the stable-id and HTTP
-// helpers).
+// exists, alongside the stable-id and HTTP helpers.
 package repoid
 
 import (
