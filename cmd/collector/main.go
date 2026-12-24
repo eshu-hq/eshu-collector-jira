@@ -18,7 +18,7 @@ import (
 	"os"
 	"time"
 
-	collector "github.com/eshu-hq/eshu-collector-jira"
+	collector "github.com/eshu-hq/eshu-collector-jira/internal/collector"
 )
 
 func main() {

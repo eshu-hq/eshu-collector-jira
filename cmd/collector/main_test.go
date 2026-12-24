@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	collector "github.com/eshu-hq/eshu-collector-jira"
+	collector "github.com/eshu-hq/eshu-collector-jira/internal/collector"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 

@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -51,7 +50,7 @@ type replayTransport struct {
 
 func loadScenario(t testing.TB, name string) replayScenario {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", "source", name+".json"))
+	raw, err := os.ReadFile(repoFile(t, "testdata", "source", name+".json"))
 	if err != nil {
 		t.Fatalf("read scenario %s: %v", name, err)
 	}

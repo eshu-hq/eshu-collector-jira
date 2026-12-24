@@ -78,7 +78,8 @@ jobs:
               # files and cassettes the conformance, parity, and replay
               # tests open), manifest.yaml (go:embed'ed via
               # manifest_embed.go and asserted by cmd/collector/seed_test.go
-              # and testsupport_test.go), and the module and lint inputs.
+              # and internal/collector/testsupport_test.go), and the module
+              # and lint inputs.
               - '**/*.go'
               - 'testdata/**'
               - 'manifest.yaml'
@@ -179,7 +180,7 @@ jobs:
       run-race: ${{ github.event_name == 'push' || needs.changes.outputs.go == 'true' || needs.changes.outputs.workflows == 'true' || needs.changes.outputs.misc == 'true' }}
       run-shell: ${{ github.event_name == 'push' || needs.changes.outputs.shell == 'true' }}
       run-boundary: ${{ github.event_name == 'push' || needs.changes.outputs.go == 'true' || needs.changes.outputs.workflows == 'true' || needs.changes.outputs.misc == 'true' }}
-      boundary-command: go test -count=1 -run TestImportBoundaryRejectsCoreAndCrossCollectorImports .
+      boundary-command: go test -count=1 -run TestImportBoundaryRejectsCoreAndCrossCollectorImports ./internal/collector
       run-govulncheck: ${{ github.event_name == 'push' || github.event_name == 'schedule' || needs.changes.outputs.deps == 'true' }}
       run-gosec: ${{ github.event_name == 'push' || github.event_name == 'schedule' || needs.changes.outputs.go == 'true' || needs.changes.outputs.workflows == 'true' }}
       # Findings fail scheduled runs so the failure()-gated issue job
