@@ -26,8 +26,9 @@ emits no metrics or spans of its own: the manifest declares the prefix
 should stop until a person fixes something. This collector has no
 `provider-rejected` or `internal-error` class of its own (those names
 belong to the Confluence collector); its vocabulary comes from
-`internal/collector/failure.go`, `internal/collector/client_errors.go`, and `internal/httpx/failure.go`, and
-every class below is in one of those files.
+`internal/collector/failure.go`, `internal/collector/client_errors.go`, and the
+shared `eshu-sdk/collector/transport` failure classes, and every class below is
+in one of those places.
 
 Terminal classes, so retrying won't help on its own:
 

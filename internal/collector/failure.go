@@ -8,8 +8,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/httpx"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 const (
@@ -60,7 +60,7 @@ func classifyFailure(err error) Failure {
 		Terminal:   provider.TerminalFailure(),
 		RetryAfter: provider.RetryAfterDelay(),
 	}
-	var httpErr httpx.HTTPError
+	var httpErr transport.HTTPError
 	if errors.As(provider, &httpErr) && httpErr.StatusCode >= 100 && httpErr.StatusCode <= 599 {
 		failure.HTTPStatus = httpErr.StatusCode
 	}
@@ -74,16 +74,16 @@ func classifyFailure(err error) Failure {
 
 func classifiedProviderFailure(err error) ProviderFailure {
 	if errors.Is(err, ErrArchivedIssue) {
-		failure := httpx.NewProviderFailure("jira", httpx.FailureArchived, true, err)
+		failure := transport.NewProviderFailure("jira", transport.FailureArchived, true, err)
 		// A 410 from a known endpoint wraps the archived sentinel in an
 		// HTTPError carrying the endpoint token; keep it on the failure.
-		var httpErr httpx.HTTPError
+		var httpErr transport.HTTPError
 		if errors.As(err, &httpErr) && httpErr.Operation != "" {
 			return failure.WithOperation(httpErr.Operation)
 		}
 		return failure
 	}
-	return httpx.ClassifyProviderFailure("jira", err, jiraStatusPolicy, httpx.FailureRetryable)
+	return transport.ClassifyProviderFailure("jira", err, jiraStatusPolicy, transport.FailureRetryable)
 }
 
 // failureResult builds the SDK result for a failed claim: terminal when

@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/httpx"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 // jiraStatusErrorWithOperation maps the endpoint to its token before
@@ -22,7 +22,7 @@ func jiraStatusErrorWithOperation(response *http.Response, operation string) err
 		return err
 	}
 	if errors.Is(err, ErrArchivedIssue) {
-		return httpx.HTTPError{
+		return transport.HTTPError{
 			Provider:   "jira",
 			StatusCode: response.StatusCode,
 			Message:    "issue is archived",
