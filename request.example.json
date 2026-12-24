@@ -1,0 +1,113 @@
+{
+  "protocol_version": "collector-sdk/v1alpha1",
+  "claim": {
+    "component_id": "dev.eshu.collector.jira",
+    "instance_id": "example",
+    "collector_kind": "jira",
+    "source_system": "jira",
+    "scope": {
+      "id": "jira:site:example",
+      "kind": "jira_site"
+    },
+    "source_run_id": "run-example",
+    "generation_id": "generation-example",
+    "work_item_id": "work-example",
+    "fencing_token": "1",
+    "attempt": 1,
+    "deadline": "2099-01-01T00:00:00Z",
+    "config_handle": "component-config:jira"
+  },
+  "contract": {
+    "protocol_version": "collector-sdk/v1alpha1",
+    "facts": [
+      {
+        "kind": "work_item.record",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "work_item.transition",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "work_item.external_link",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "work_item.project_metadata",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "work_item.issue_type_metadata",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "work_item.status_metadata",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "work_item.workflow_metadata",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "work_item.field_metadata",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      },
+      {
+        "kind": "work_item.metadata_warning",
+        "schema_versions": [
+          "1.0.0"
+        ],
+        "source_confidence": [
+          "reported"
+        ]
+      }
+    ]
+  },
+  "config": {
+    "site_id": "example.atlassian.net",
+    "base_url": "http://127.0.0.1:3100",
+    "email_env": "JIRA_EMAIL",
+    "token_env": "JIRA_API_TOKEN",
+    "jql": "project = EXAMPLE"
+  }
+}

@@ -39,6 +39,35 @@ letters, digits, and underscores, at most 128 bytes. That's checked in
 Secret values never appear in facts, source addresses, logs, or status
 messages, and error messages name the config key, never the value.
 
+### Jira Cloud authentication
+
+Only two credential modes exist, both selected by `email_env`:
+
+| Setup | Header sent |
+| --- | --- |
+| `email_env` and `token_env` both set | `Authorization: Basic` with base64(`email:token`) from the two named variables |
+| `email_env` unset, `token_env` set | `Authorization: Bearer <token>` from the named variable |
+
+`token_env` is required: if the named variable is unset or empty, the
+claim fails with `invalid_config` before any Jira call. There is no
+OAuth client, app-password, or session-cookie option in this build.
+
+For Jira Cloud basic auth, create an API token for a dedicated
+read-only service account on the Atlassian account API tokens page
+(`id.atlassian.com` → Profile → Security → API tokens), put the
+account email in the `email_env` variable and the token in the
+`token_env` variable, and export both in the worker process
+environment. The example config uses the names `JIRA_EMAIL` and
+`JIRA_API_TOKEN`; any valid variable names work.
+
+Minimum permissions for that account are read-only: Browse Projects on
+every project the `jql` / `jql_env` query selects, plus View Issues
+where issue security restricts those issues. No write permission is
+needed or used; the collector never writes to Jira. If the account
+cannot see the development information behind dev-status links, those
+links degrade to a partial result with a warning rather than failing
+the claim (set `include_dev_status: false` to skip them entirely).
+
 ## Time and size limits
 
 Eshu gives each claim a deadline (the first lease expiry; heartbeat

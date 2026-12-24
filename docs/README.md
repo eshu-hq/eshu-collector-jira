@@ -14,7 +14,7 @@ the reference.
 | [Architecture](architecture/README.md) | Where it sits in Eshu, its components, and its stack |
 | [Diagrams](diagrams/README.md) | Every diagram in one place, each with a text version |
 | [Decisions](decisions/README.md) | Architecture decision records (ADRs) and the template |
-| [Contributing](contributing/README.md) | Local setup, `make ci`, and pull-request rules |
+| [Contributing](../CONTRIBUTING.md) | Local setup, `make ci`, and pull-request rules |
 
 
 Back to the [project README](../README.md).

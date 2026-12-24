@@ -11,8 +11,7 @@ make ci   # lint + test + race; the full local check CI runs
 `scripts/run-conformance.sh` runs the same gate as CI
 (`.github/workflows/ci.yml`, reported as `go-ci / ci-complete`).
 Releases run from `.github/workflows/release.yml` on every push to
-`main` and on version tags (`vMAJOR.MINOR.PATCH`, with an optional
-pre-release suffix). Nothing runs for a pull request, and the workflow
+`main` and on version tags (`vMAJOR.MINOR.PATCH`, with an optional `-rc.N` suffix). Nothing runs for a pull request, and the workflow
 deploys nothing. A `main` push publishes the moving `main`, `latest`,
 and `sha-<full-sha>` image tags, so use moving tags only where
 floating is intended and pin real deployments to digests. A version
