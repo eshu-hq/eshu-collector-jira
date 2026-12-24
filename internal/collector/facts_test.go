@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/stableid"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/factschema/identity"
 )
 
 func testFactContext() FactContext {
@@ -28,7 +28,7 @@ func TestStableKeysMatchTheInTreeIdentityShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := stableid.StableID("work_item.record", map[string]any{
+	want := identity.StableID("work_item.record", map[string]any{
 		"provider": "jira_cloud", "scope_id": "jira:site:fixture", "issue_id": "10001", "issue_key": "ESHU-1",
 	})
 	if record.StableKey != want {
@@ -38,7 +38,7 @@ func TestStableKeysMatchTheInTreeIdentityShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantTransition := stableid.StableID("work_item.transition", map[string]any{
+	wantTransition := identity.StableID("work_item.transition", map[string]any{
 		"provider": "jira_cloud", "scope_id": "jira:site:fixture", "issue_id": "10001", "changelog_id": "555", "field": "status",
 	})
 	if transition.StableKey != wantTransition {

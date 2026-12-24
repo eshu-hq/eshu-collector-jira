@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"sort"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/stableid"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/factschema/identity"
 )
 
 // freshnessHint returns the stable content digest for one Jira collection: the
@@ -44,7 +44,7 @@ func freshnessHint(result CollectionResult, facts []sdk.Fact) string {
 		encoded = append(encoded, string(raw))
 	}
 	sort.Strings(encoded)
-	return stableid.StableID("jira.collection.freshness", map[string]any{
+	return identity.StableID("jira.collection.freshness", map[string]any{
 		"envelopes":         encoded,
 		"issue_limit":       result.IssueLimit,
 		"metadata_warnings": len(result.MetadataWarnings),

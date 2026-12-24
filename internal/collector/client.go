@@ -15,22 +15,26 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/httpx"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 const (
-	defaultHTTPTimeout     = 30 * time.Second
-	defaultIssueLimit      = 50
-	defaultChangelogLimit  = 50
-	defaultRemoteLinkLimit = 50
-	defaultMetadataLimit   = 100
-	maxIssueLimit          = 5000
-	maxChangelogLimit      = 1000
-	maxRemoteLinkLimit     = 1000
-	maxMetadataLimit       = 2000
-	jiraSearchPageSize     = 100
-	jiraChangelogPageSize  = 100
-	jiraMetadataPageSize   = 100
+	defaultHTTPTimeout = 30 * time.Second
+	// maxResponseBytes caps one decoded Jira response body. A body past the
+	// cap fails the request with transport.ErrResponseTooLarge instead of
+	// being decoded; the shared transport reads unbounded when it is zero.
+	maxResponseBytes       int64 = 32 << 20
+	defaultIssueLimit            = 50
+	defaultChangelogLimit        = 50
+	defaultRemoteLinkLimit       = 50
+	defaultMetadataLimit         = 100
+	maxIssueLimit                = 5000
+	maxChangelogLimit            = 1000
+	maxRemoteLinkLimit           = 1000
+	maxMetadataLimit             = 2000
+	jiraSearchPageSize           = 100
+	jiraChangelogPageSize        = 100
+	jiraMetadataPageSize         = 100
 	// maxChangelogPages bounds the changelog walk for one issue. A page can
 	// carry entries with no items, so the item limit alone would not stop a
 	// provider that keeps advertising more pages.
@@ -60,7 +64,7 @@ type HTTPClient struct {
 // NewHTTPClient builds a Jira Cloud REST client. It validates only local
 // configuration; credentials are not checked until requests are made.
 func NewHTTPClient(config HTTPClientConfig) (HTTPClient, error) {
-	base, err := httpx.ParseBaseURL("jira", config.BaseURL)
+	base, err := transport.ParseBaseURL("jira", config.BaseURL)
 	if err != nil {
 		return HTTPClient{}, err
 	}
@@ -69,7 +73,7 @@ func NewHTTPClient(config HTTPClientConfig) (HTTPClient, error) {
 	}
 	client := config.Client
 	if client == nil {
-		client = httpx.DefaultClient(defaultHTTPTimeout)
+		client = transport.DefaultHTTPClient(defaultHTTPTimeout)
 	}
 	return HTTPClient{
 		baseURL:    base,
@@ -308,17 +312,18 @@ func (c HTTPClient) doJSON(
 	body any,
 	out any,
 ) error {
-	return httpx.DoJSON(ctx, httpx.JSONRequest{
-		Provider:  "jira",
-		Method:    method,
-		BaseURL:   c.baseURL,
-		Endpoint:  endpoint,
-		Operation: jiraOperationForEndpoint(endpoint),
-		Query:     query,
-		Body:      body,
-		Out:       out,
-		Client:    c.httpClient,
-		Headers:   c.setAuth,
+	return transport.DoJSON(ctx, transport.JSONRequest{
+		Provider:         "jira",
+		Method:           method,
+		BaseURL:          c.baseURL,
+		Endpoint:         endpoint,
+		Operation:        jiraOperationForEndpoint(endpoint),
+		Query:            query,
+		Body:             body,
+		Out:              out,
+		Client:           c.httpClient,
+		MaxResponseBytes: maxResponseBytes,
+		Headers:          c.setAuth,
 		StatusError: func(response *http.Response) error {
 			return jiraStatusErrorWithOperation(response, jiraOperationForEndpoint(endpoint))
 		},
@@ -360,7 +365,7 @@ func jiraStatusError(response *http.Response) error {
 		Provider:        "jira",
 		StatusCode:      response.StatusCode,
 		Message:         message,
-		RetryAfter:      httpx.ParseRetryAfterHeader(response.Header.Get("Retry-After")),
+		RetryAfter:      transport.ParseRetryAfterHeader(response.Header.Get("Retry-After")),
 		RateLimitReason: strings.TrimSpace(response.Header.Get("RateLimit-Reason")),
 	}
 }

@@ -22,7 +22,12 @@ const defaultUpdatedLookback = 24 * time.Hour
 type ConfigError struct {
 	msg   string
 	class string
+	err   error
 }
+
+// Unwrap returns the underlying cause, when the rejection has one. The cause
+// stays reachable for errors.Is and errors.As; it never reaches Error.
+func (e ConfigError) Unwrap() error { return e.err }
 
 // Error returns the bounded configuration failure text.
 func (e ConfigError) Error() string { return e.msg }
@@ -37,9 +42,33 @@ func (e ConfigError) FailureClass() string {
 	return FailureInvalidConfig
 }
 
+// configErrorf builds a ConfigError from a format that may use one %w; the
+// wrapped cause stays on the chain for errors.Is and errors.As.
 func configErrorf(format string, args ...any) error {
-	return ConfigError{msg: fmt.Sprintf(format, args...)}
+	wrapped := fmt.Errorf(format, args...)
+	return ConfigError{msg: wrapped.Error(), err: errors.Unwrap(wrapped)}
 }
+
+// decodeFailure reports a JSON decode failure by its redacted reason while
+// keeping the decoder error on the chain, so errors.As still reaches
+// *json.SyntaxError or *json.UnmarshalTypeError without the message quoting
+// input.
+func decodeFailure(prefix string, err error) error {
+	return redactedError{msg: prefix + ": " + decodeReason(err), err: err}
+}
+
+// redactedError carries a message that never quotes untrusted input and keeps
+// the underlying cause for errors.Is and errors.As.
+type redactedError struct {
+	msg string
+	err error
+}
+
+// Error returns the redacted message.
+func (e redactedError) Error() string { return e.msg }
+
+// Unwrap returns the underlying cause.
+func (e redactedError) Unwrap() error { return e.err }
 
 // TargetConfig describes one Jira Cloud site target.
 type TargetConfig struct {
@@ -117,7 +146,7 @@ func ParseSettings(raw map[string]any, claimScopeID string, getenv func(string) 
 	decoder := json.NewDecoder(bytes.NewReader(encoded))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&cfg); err != nil {
-		return Settings{}, configErrorf("decode jira collector config: %s", decodeReason(err))
+		return Settings{}, ConfigError{msg: "decode jira collector config: " + decodeReason(err), err: err}
 	}
 	if cfg.AllowEmptySuccessor {
 		// Fail closed. Sending the attestation needs Generation.TrustedDeletion,

@@ -18,6 +18,9 @@ import (
 	"os"
 	"time"
 
+	sdkseed "github.com/eshu-hq/eshu-sdk/collector/seed"
+
+	component "github.com/eshu-hq/eshu-collector-jira"
 	collector "github.com/eshu-hq/eshu-collector-jira/internal/collector"
 )
 
@@ -42,6 +45,19 @@ func run(
 		return runSeed(args[1:], stdout, getenv)
 	}
 	return runClaim(ctx, args, stdin, stdout, stderr, getenv, time.Now)
+}
+
+// runSeed implements `collector seed --dest DIR [--image-ref REF@sha256:DIGEST]`
+// through the shared SDK seed command: it installs this binary (0755) and the
+// embedded manifest (0644) idempotently, stamping --image-ref or
+// COLLECTOR_IMAGE_REF into the manifest's artifact image. Failures wrap the
+// SDK's ErrUsage, ErrInvalidImageRef, and ErrManifestImage sentinels.
+func runSeed(args []string, stdout io.Writer, getenv func(string) string) error {
+	executable, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("seed: resolve own executable: %w", err)
+	}
+	return sdkseed.Run(args, stdout, getenv, executable, component.ManifestYAML)
 }
 
 func runClaim(
