@@ -41,7 +41,7 @@ func testClaim() sdk.Claim {
 
 func loadManifest(t testing.TB) conformance.Manifest {
 	t.Helper()
-	raw, err := os.ReadFile("manifest.yaml")
+	raw, err := os.ReadFile(repoFile(t, "manifest.yaml"))
 	if err != nil {
 		t.Fatalf("os.ReadFile(manifest.yaml) error = %v", err)
 	}

@@ -13,6 +13,35 @@ import (
 	"testing"
 )
 
+// repoRoot returns the repository root directory. Test binaries run in
+// the package directory (internal/collector), so tests that read
+// root-level files (go.mod, manifest.yaml, workflows, testdata,
+// examples) walk up from the working directory to the go.mod that
+// marks the root instead.
+func repoRoot(t testing.TB) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("os.Getwd() error = %v", err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found above the test working directory")
+		}
+		dir = parent
+	}
+}
+
+// repoFile joins repository-root-relative path elements onto repoRoot.
+func repoFile(t testing.TB, elems ...string) string {
+	t.Helper()
+	return filepath.Join(append([]string{repoRoot(t)}, elems...)...)
+}
+
 // coreModulePath is the Eshu core module. The published SDK modules live under
 // github.com/eshu-hq/eshu-sdk, a different repository prefix.
 const coreModulePath = "github.com/eshu-hq/eshu/go"
@@ -26,7 +55,7 @@ const coreModulePath = "github.com/eshu-hq/eshu/go"
 func TestImportBoundaryRejectsCoreAndCrossCollectorImports(t *testing.T) {
 	t.Parallel()
 
-	violations, err := importViolations(".", allowedImportPrefixes(modulePath(t)))
+	violations, err := importViolations(repoRoot(t), allowedImportPrefixes(modulePath(t)))
 	if err != nil {
 		t.Fatalf("importViolations() error = %v", err)
 	}
@@ -151,7 +180,7 @@ func TestImportBoundaryScansEveryDirectoryButTopLevelTestdata(t *testing.T) {
 func TestGoModRequiresNoEshuCoreModule(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile("go.mod")
+	raw, err := os.ReadFile(repoFile(t, "go.mod"))
 	if err != nil {
 		t.Fatalf("os.ReadFile(go.mod) error = %v", err)
 	}
@@ -242,7 +271,7 @@ func forbiddenGoModEntries(goMod string) []string {
 // self-import allowlist entry tracks renames automatically.
 func modulePath(t *testing.T) string {
 	t.Helper()
-	raw, err := os.ReadFile("go.mod")
+	raw, err := os.ReadFile(repoFile(t, "go.mod"))
 	if err != nil {
 		t.Fatalf("os.ReadFile(go.mod) error = %v", err)
 	}

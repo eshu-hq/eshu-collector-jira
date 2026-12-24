@@ -67,7 +67,7 @@ component and version and scoped to `jira`, and
 only ships the request. If you're checking output,
 `conformance_test.go` runs the public SDK harness over saved results in
 `testdata/conformance`, and you can refresh those with
-`go test -update-conformance-fixtures -run TestConformanceFixturesAreCurrent .`
+`go test -update-conformance-fixtures -run TestConformanceFixturesAreCurrent ./internal/collector`
 after a deliberate output change.
 
 ## Lines it won't cross

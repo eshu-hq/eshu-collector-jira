@@ -16,7 +16,7 @@ import (
 // the pushed tag with the manifest version.
 func versionStepRun(t *testing.T) string {
 	t.Helper()
-	raw, err := os.ReadFile(".github/workflows/release.yml")
+	raw, err := os.ReadFile(repoFile(t, ".github", "workflows", "release.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestReleaseVersionStepComparesTagWithManifest(t *testing.T) {
 
 	bash, err := exec.LookPath("bash")
 	if err != nil {
-		t.Skip("bash is not available")
+		t.Fatalf("bash is required: %v", err)
 	}
 	script := versionStepRun(t)
 	manifest := func(version string) string {
@@ -93,9 +93,9 @@ func TestReleaseVersionStepAcceptsTheCheckedInManifest(t *testing.T) {
 
 	bash, err := exec.LookPath("bash")
 	if err != nil {
-		t.Skip("bash is not available")
+		t.Fatalf("bash is required: %v", err)
 	}
-	raw, err := os.ReadFile("manifest.yaml")
+	raw, err := os.ReadFile(repoFile(t, "manifest.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,6 +111,7 @@ func TestReleaseVersionStepAcceptsTheCheckedInManifest(t *testing.T) {
 		t.Fatal("manifest.yaml has no metadata.version")
 	}
 	cmd := exec.Command(bash, "-e", "-c", versionStepRun(t))
+	cmd.Dir = repoRoot(t)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "TAG_NAME=v" + manifest.Metadata.Version}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("tag v%s against the checked-in manifest: %v\n%s", manifest.Metadata.Version, err, out)

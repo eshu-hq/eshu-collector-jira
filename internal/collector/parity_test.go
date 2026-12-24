@@ -64,7 +64,7 @@ type goldenFact struct {
 
 func loadGolden(t *testing.T, scenario string) goldenRun {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", "golden", scenario+".golden.json"))
+	raw, err := os.ReadFile(repoFile(t, "testdata", "golden", scenario+".golden.json"))
 	if err != nil {
 		t.Fatalf("read golden %s: %v", scenario, err)
 	}
@@ -77,7 +77,7 @@ func loadGolden(t *testing.T, scenario string) goldenRun {
 
 func scenarioNames(t *testing.T) []string {
 	t.Helper()
-	files, err := filepath.Glob(filepath.Join("testdata", "source", "*.json"))
+	files, err := filepath.Glob(repoFile(t, "testdata", "source", "*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no replay scenarios found: %v", err)
 	}
@@ -182,7 +182,7 @@ func writeUpdatedGolden(t *testing.T, scenario string, prev goldenRun, result sd
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join("testdata", "golden", scenario+".golden.json")
+	path := repoFile(t, "testdata", "golden", scenario+".golden.json")
 	if err := os.WriteFile(path, append(raw, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestParityCoversEveryFactKind(t *testing.T) {
 func TestRecordPayloadKeysMatchTheDemoCassette(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile(filepath.Join("testdata", "cassettes", "supply-chain-demo.json"))
+	raw, err := os.ReadFile(repoFile(t, "testdata", "cassettes", "supply-chain-demo.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"flag"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -49,7 +48,7 @@ func TestConformanceFixturesAreCurrent(t *testing.T) {
 	for _, fixture := range conformanceFixtures {
 		result, _ := collectScenario(t, fixture.scenario)
 		want := encodeFixture(t, result)
-		path := filepath.Join("testdata", "conformance", fixture.file)
+		path := repoFile(t, "testdata", "conformance", fixture.file)
 		if *updateConformanceFixtures {
 			if err := os.WriteFile(path, want, 0o644); err != nil {
 				t.Fatal(err)
@@ -75,7 +74,7 @@ func TestConformanceHarnessPassesTheCheckedInFixtures(t *testing.T) {
 	manifest := loadManifest(t)
 	var results []sdk.Result
 	for _, fixture := range conformanceFixtures {
-		raw, err := os.ReadFile(filepath.Join("testdata", "conformance", fixture.file))
+		raw, err := os.ReadFile(repoFile(t, "testdata", "conformance", fixture.file))
 		if err != nil {
 			t.Fatal(err)
 		}

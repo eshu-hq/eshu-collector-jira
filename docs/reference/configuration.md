@@ -35,7 +35,7 @@ Secrets never go in the config file. `email_env`, `token_env`, and
 So `token_env: JIRA_API_TOKEN` means "read the token from the variable
 called `JIRA_API_TOKEN`." Each value has to be a plain variable name:
 letters, digits, and underscores, at most 128 bytes. That's checked in
-`config.go`, and the same applies to any `*_env` name you use here.
+`internal/collector/config.go`, and the same applies to any `*_env` name you use here.
 Secret values never appear in facts, source addresses, logs, or status
 messages, and error messages name the config key, never the value.
 

@@ -23,8 +23,9 @@ component.
 
 - The binary under `cmd/` is the process adapter entry point. It also
   seeds itself into a component folder (`collector seed`).
-- The collector packages at the repo root hold config parsing, the
-  provider client, fact building, and failure classification.
+- `internal/collector` holds config parsing, the provider client, fact
+  building, and failure classification; the root package holds only the
+  embedded `manifest.yaml`.
 - `manifest.yaml` is embedded into the binary and declares identity,
   the fact list, and the core range. It keeps an all-zero placeholder
   image digest on purpose; the deployed digest is stamped at seed

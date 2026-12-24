@@ -18,7 +18,7 @@ import (
 func TestRequestExampleDecodesAndParses(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile("request.example.json")
+	raw, err := os.ReadFile(repoFile(t, "request.example.json"))
 	if err != nil {
 		t.Fatalf("os.ReadFile(request.example.json) error = %v", err)
 	}

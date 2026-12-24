@@ -300,7 +300,7 @@ func releaseWorkflowProblems(raw []byte) []string {
 func TestReleaseWorkflowShape(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile(".github/workflows/release.yml")
+	raw, err := os.ReadFile(repoFile(t, ".github", "workflows", "release.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +314,7 @@ func TestReleaseWorkflowShape(t *testing.T) {
 func TestReleaseWorkflowGateRejectsViolations(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile(".github/workflows/release.yml")
+	raw, err := os.ReadFile(repoFile(t, ".github", "workflows", "release.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
