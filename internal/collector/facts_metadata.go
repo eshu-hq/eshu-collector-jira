@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/stableid"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/factschema/identity"
 )
 
 // buildProjectMetadataFact converts one Jira project definition into
@@ -23,7 +23,7 @@ func buildProjectMetadataFact(ctx FactContext, project ProjectMetadata) (sdk.Fac
 	if projectID == "" && projectKey == "" {
 		return sdk.Fact{}, fmt.Errorf("jira project metadata id or key is required")
 	}
-	stableFactKey := stableid.StableID(FactKindProjectMetadata, map[string]any{
+	stableFactKey := identity.StableID(FactKindProjectMetadata, map[string]any{
 		"provider":    ProviderJiraCloud,
 		"scope_id":    ctx.ScopeID,
 		"project_id":  projectID,
@@ -65,7 +65,7 @@ func buildIssueTypeMetadataFact(ctx FactContext, issueType IssueTypeMetadata) (s
 		return sdk.Fact{}, fmt.Errorf("jira issue type metadata id is required")
 	}
 	projectID := firstNonBlank(issueType.ProjectID, issueType.Scope.ProjectID)
-	stableFactKey := stableid.StableID(FactKindIssueTypeMetadata, map[string]any{
+	stableFactKey := identity.StableID(FactKindIssueTypeMetadata, map[string]any{
 		"provider":      ProviderJiraCloud,
 		"scope_id":      ctx.ScopeID,
 		"issue_type_id": issueTypeID,
@@ -101,7 +101,7 @@ func buildStatusMetadataFact(ctx FactContext, status StatusMetadata) (sdk.Fact, 
 		return sdk.Fact{}, fmt.Errorf("jira status metadata id is required")
 	}
 	projectID := firstNonBlank(status.ProjectID, status.Scope.ProjectID)
-	stableFactKey := stableid.StableID(FactKindStatusMetadata, map[string]any{
+	stableFactKey := identity.StableID(FactKindStatusMetadata, map[string]any{
 		"provider":   ProviderJiraCloud,
 		"scope_id":   ctx.ScopeID,
 		"status_id":  statusID,
@@ -134,7 +134,7 @@ func buildWorkflowMetadataFact(ctx FactContext, workflow WorkflowMetadata) (sdk.
 	if workflowID == "" {
 		return sdk.Fact{}, fmt.Errorf("jira workflow metadata id is required")
 	}
-	stableFactKey := stableid.StableID(FactKindWorkflowMetadata, map[string]any{
+	stableFactKey := identity.StableID(FactKindWorkflowMetadata, map[string]any{
 		"provider":    ProviderJiraCloud,
 		"scope_id":    ctx.ScopeID,
 		"workflow_id": workflowID,
@@ -169,7 +169,7 @@ func buildFieldMetadataFact(ctx FactContext, field FieldMetadata) (sdk.Fact, err
 		return sdk.Fact{}, fmt.Errorf("jira field metadata id is required")
 	}
 	fieldFingerprint := textFingerprint(fieldID)
-	stableFactKey := stableid.StableID(FactKindFieldMetadata, map[string]any{
+	stableFactKey := identity.StableID(FactKindFieldMetadata, map[string]any{
 		"provider": ProviderJiraCloud,
 		"scope_id": ctx.ScopeID,
 		"field_id": fieldID,
@@ -205,7 +205,7 @@ func buildMetadataWarningFact(ctx FactContext, warning MetadataWarning) (sdk.Fac
 		return sdk.Fact{}, fmt.Errorf("jira metadata warning type and reason are required")
 	}
 	providerIDFingerprint := textFingerprint(warning.ProviderID)
-	stableFactKey := stableid.StableID(FactKindMetadataWarning, map[string]any{
+	stableFactKey := identity.StableID(FactKindMetadataWarning, map[string]any{
 		"provider":      ProviderJiraCloud,
 		"scope_id":      ctx.ScopeID,
 		"metadata_type": metadataType,

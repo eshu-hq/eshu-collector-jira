@@ -79,10 +79,11 @@ the build if that ever changes. Secrets, raw summaries, names, account
 IDs, and full web addresses stay out of facts, logs, and status
 messages.
 
-One honest footnote: three helper folders (`internal/stableid`,
-`internal/httpx`, `internal/repoid`) copy small Eshu core helpers that
-a standalone repo can't import yet. Tests pin them to the original
-behaviour, and they'll go away when shared SDK helpers are published.
+One honest footnote: `internal/repoid` still copies a small Eshu core
+helper that a standalone repo can't import yet. Tests pin it to the
+original behaviour, and it will go away when a shared SDK helper is
+published. Stable IDs, the HTTP transport, failure classification, and the
+`seed` subcommand all come from the published `eshu-sdk` modules.
 
 ## Pictures
 

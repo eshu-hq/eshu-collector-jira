@@ -6,7 +6,7 @@ package collector
 import (
 	"errors"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/httpx"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 // FailureClass is a bounded retry class for Jira provider failures.
@@ -14,25 +14,25 @@ type FailureClass = string
 
 const (
 	// FailurePermissionHidden marks Jira permission or issue-security denials.
-	FailurePermissionHidden FailureClass = string(httpx.FailurePermissionHidden)
+	FailurePermissionHidden FailureClass = string(transport.FailurePermissionHidden)
 	// FailureDeleted marks missing or deleted Jira issues and sites.
-	FailureDeleted FailureClass = string(httpx.FailureDeleted)
+	FailureDeleted FailureClass = string(transport.FailureDeleted)
 	// FailureArchived marks archived Jira projects or issues.
-	FailureArchived FailureClass = string(httpx.FailureArchived)
+	FailureArchived FailureClass = string(transport.FailureArchived)
 	// FailureRateLimited marks Jira rate limiting as retryable.
-	FailureRateLimited FailureClass = string(httpx.FailureRateLimited)
+	FailureRateLimited FailureClass = string(transport.FailureRateLimited)
 	// FailureRetryable marks transient transport or provider failures.
-	FailureRetryable FailureClass = string(httpx.FailureRetryable)
+	FailureRetryable FailureClass = string(transport.FailureRetryable)
 	// FailureTerminal marks malformed or otherwise non-retryable failures.
-	FailureTerminal FailureClass = string(httpx.FailureTerminal)
+	FailureTerminal FailureClass = string(transport.FailureTerminal)
 )
 
 // JiraError is a bounded provider error. It deliberately omits tokens, URLs,
 // and raw response bodies from Error.
-type JiraError = httpx.HTTPError
+type JiraError = transport.HTTPError
 
 // ProviderFailure is a bounded Jira provider failure.
-type ProviderFailure = httpx.ProviderFailure
+type ProviderFailure = transport.ProviderFailure
 
 // ErrArchivedIssue marks Jira archived issue or project responses when the
 // provider exposes the state without a distinct status code.
@@ -41,10 +41,10 @@ var ErrArchivedIssue = errors.New("jira issue is archived")
 // jiraStatusPolicy maps HTTP statuses to the Jira failure vocabulary: auth
 // denials are permission-hidden, missing resources are deleted, and 410 is
 // archived.
-var jiraStatusPolicy = httpx.StatusPolicy{
-	AuthDeniedClass: httpx.FailurePermissionHidden,
-	NotFoundClass:   httpx.FailureDeleted,
-	GoneClass:       httpx.FailureArchived,
+var jiraStatusPolicy = transport.StatusPolicy{
+	AuthDeniedClass: transport.FailurePermissionHidden,
+	NotFoundClass:   transport.FailureDeleted,
+	GoneClass:       transport.FailureArchived,
 }
 
 // InvalidEvidenceError marks provider data that cannot become a fact, such as

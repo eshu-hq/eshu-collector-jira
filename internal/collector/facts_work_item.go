@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/stableid"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	"github.com/eshu-hq/eshu-sdk/factschema/identity"
 	workitemv1 "github.com/eshu-hq/eshu-sdk/factschema/workitem/v1"
 )
 
@@ -23,7 +23,7 @@ func buildRecordFact(ctx FactContext, issue Issue) (sdk.Fact, error) {
 	if issueID == "" || issueKey == "" {
 		return sdk.Fact{}, fmt.Errorf("jira issue id and key are required")
 	}
-	stableFactKey := stableid.StableID(FactKindRecord, map[string]any{
+	stableFactKey := identity.StableID(FactKindRecord, map[string]any{
 		"provider":  ProviderJiraCloud,
 		"scope_id":  ctx.ScopeID,
 		"issue_id":  issueID,
@@ -164,7 +164,7 @@ func buildTransitionFact(ctx FactContext, transition Transition) (sdk.Fact, erro
 		keyInput["from"] = from
 		keyInput["to"] = to
 	}
-	stableFactKey := stableid.StableID(FactKindTransition, keyInput)
+	stableFactKey := identity.StableID(FactKindTransition, keyInput)
 	payload := map[string]any{
 		"collector_instance_id":    ctx.CollectorInstanceID,
 		"provider":                 ProviderJiraCloud,
@@ -221,7 +221,7 @@ func buildExternalLinkFact(ctx FactContext, link ExternalLink) (sdk.Fact, error)
 	if recordID == "" {
 		return sdk.Fact{}, fmt.Errorf("jira remote link id, global_id, or url is required")
 	}
-	stableFactKey := stableid.StableID(FactKindExternalLink, map[string]any{
+	stableFactKey := identity.StableID(FactKindExternalLink, map[string]any{
 		"provider":       ProviderJiraCloud,
 		"scope_id":       ctx.ScopeID,
 		"issue_id":       strings.TrimSpace(link.IssueID),

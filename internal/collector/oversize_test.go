@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/httpx"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 // TestOversizeProviderResponseEndsTerminal serves a body past the response cap
@@ -24,7 +24,7 @@ func TestOversizeProviderResponseEndsTerminal(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"pad":"`)
 		chunk := strings.Repeat("x", 1<<20)
-		for written := int64(0); written < httpx.MaxResponseBytes+(2<<20); written += int64(len(chunk)) {
+		for written := int64(0); written < maxResponseBytes+(2<<20); written += int64(len(chunk)) {
 			if _, err := io.WriteString(w, chunk); err != nil {
 				return
 			}
@@ -40,8 +40,8 @@ func TestOversizeProviderResponseEndsTerminal(t *testing.T) {
 	if result.State != sdk.ResultTerminal || len(result.Facts) != 0 {
 		t.Fatalf("State = %q with %d facts, want terminal with none", result.State, len(result.Facts))
 	}
-	if class := result.Statuses[0].FailureClass; class != string(httpx.FailureTerminal) {
-		t.Fatalf("class = %q, want %q", class, httpx.FailureTerminal)
+	if class := result.Statuses[0].FailureClass; class != string(transport.FailureTerminal) {
+		t.Fatalf("class = %q, want %q", class, transport.FailureTerminal)
 	}
 	mustValidate(t, result)
 }
