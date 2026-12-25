@@ -17,7 +17,7 @@ other in the same change.
 | `work_item.metadata_warning` | `1.0.0` | `reported` | site details the collector couldn't read |
 
 The component behind that table is `dev.eshu.collector.jira`, version
-`0.1.0`, collector kind `jira`. It declares support for Eshu core
+`0.2.0`, collector kind `jira`. It declares support for Eshu core
 `>=0.0.5 <0.2.0` and speaks `collector-sdk/v1alpha1` over the process
 adapter. It's worth checking that range against your core version
 before you enable it, because a mismatch makes the host refuse the
