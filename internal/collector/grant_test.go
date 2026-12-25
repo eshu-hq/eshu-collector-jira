@@ -99,4 +99,12 @@ func TestRecordGrantsScriptListsEveryManifestKind(t *testing.T) {
 	if !strings.Contains(string(raw), "--scope jira") {
 		t.Fatal("grants must be scoped to the collector kind")
 	}
+	manifest := loadManifest(t)
+	defaultVersion := regexp.MustCompile(`version="\$\{1:-([^}]+)\}"`).FindStringSubmatch(string(raw))
+	if len(defaultVersion) != 2 {
+		t.Fatal("record-grants.sh must default its version argument")
+	}
+	if defaultVersion[1] != manifest.Metadata.Version {
+		t.Fatalf("record-grants.sh default version %q, manifest version %q", defaultVersion[1], manifest.Metadata.Version)
+	}
 }
