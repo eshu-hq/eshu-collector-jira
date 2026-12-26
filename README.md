@@ -124,8 +124,8 @@ for credential environment variable rules.
 These are neighbours, not extra build dependencies beyond what's pinned
 in `go.mod` (see [configuration](docs/reference/configuration.md) for the exact
 pins). The SDK modules this build uses are
-`github.com/eshu-hq/eshu-sdk/collector` (`v0.2.0-rc.4`) and
-`github.com/eshu-hq/eshu-sdk/factschema` (`v0.1.0-rc.25`).
+`github.com/eshu-hq/eshu-sdk/collector` (`v0.3.0`) and
+`github.com/eshu-hq/eshu-sdk/factschema` (`v0.2.0`).
 
 - [Eshu core](https://github.com/eshu-hq/eshu) runs this collector.
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) holds the published collector

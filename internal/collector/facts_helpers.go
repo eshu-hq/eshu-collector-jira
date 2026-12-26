@@ -4,13 +4,13 @@
 package collector
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu-sdk/collector/redact"
 )
 
 const (
@@ -140,21 +140,11 @@ func stripMatrixParams(urlPath string) (string, bool) {
 }
 
 func urlFingerprint(sanitized string) string {
-	trimmed := strings.TrimSpace(sanitized)
-	if trimmed == "" {
-		return ""
-	}
-	sum := sha256.Sum256([]byte(trimmed))
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return redact.Fingerprint(sanitized)
 }
 
 func textFingerprint(value string) string {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return ""
-	}
-	sum := sha256.Sum256([]byte(trimmed))
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return redact.Fingerprint(value)
 }
 
 func firstNonBlank(values ...string) string {
