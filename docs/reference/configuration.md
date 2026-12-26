@@ -112,6 +112,6 @@ another SDK line. Both SDK modules come from `github.com/eshu-hq/eshu-sdk`.
 | Module | Version |
 | --- | --- |
 | Go | `1.26.12` |
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.2.0-rc.4` |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.1.0-rc.25` |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.3.0` |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.2.0` |
 | `gopkg.in/yaml.v3` | `v3.0.1` |
