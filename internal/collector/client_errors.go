@@ -39,12 +39,13 @@ type ProviderFailure = transport.ProviderFailure
 var ErrArchivedIssue = errors.New("jira issue is archived")
 
 // jiraStatusPolicy maps HTTP statuses to the Jira failure vocabulary: auth
-// denials are permission-hidden, missing resources are deleted, and 410 is
-// archived.
+// denials are permission-hidden, missing resources are deleted, 410 is
+// archived, and 3xx redirects are terminal (paired with NoRedirectHTTPClient).
 var jiraStatusPolicy = transport.StatusPolicy{
-	AuthDeniedClass: transport.FailurePermissionHidden,
-	NotFoundClass:   transport.FailureDeleted,
-	GoneClass:       transport.FailureArchived,
+	AuthDeniedClass:   transport.FailurePermissionHidden,
+	NotFoundClass:     transport.FailureDeleted,
+	GoneClass:         transport.FailureArchived,
+	TerminalRedirects: true,
 }
 
 // InvalidEvidenceError marks provider data that cannot become a fact, such as

@@ -50,7 +50,11 @@ type HTTPClientConfig struct {
 	BaseURL string
 	Email   string
 	Token   string
-	Client  *http.Client
+	// Client overrides the default HTTP client. When nil, NewHTTPClient uses
+	// transport.NoRedirectHTTPClient(defaultHTTPTimeout), which refuses HTTP
+	// redirects so a provider cannot redirect requests to another host. Callers
+	// that pass a non-nil Client own its redirect policy.
+	Client *http.Client
 }
 
 // HTTPClient reads Jira work-item evidence through bounded REST API calls.
@@ -73,7 +77,7 @@ func NewHTTPClient(config HTTPClientConfig) (HTTPClient, error) {
 	}
 	client := config.Client
 	if client == nil {
-		client = transport.DefaultHTTPClient(defaultHTTPTimeout)
+		client = transport.NoRedirectHTTPClient(defaultHTTPTimeout)
 	}
 	return HTTPClient{
 		baseURL:    base,
