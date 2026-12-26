@@ -1,5 +1,9 @@
 # eshu-collector-jira
 
+> **Jira Cloud REST API v3 only.** This collector targets Jira Cloud
+> (`/rest/api/3/*`); Jira Server and Jira Data Center (REST API v2) are not
+> supported.
+
 This read-only collector ingests Jira Cloud work items, change history, site
 metadata, and pull-request/commit links as redacted facts so Eshu's context
 graph can connect tracked tickets and remediation work directly to the
