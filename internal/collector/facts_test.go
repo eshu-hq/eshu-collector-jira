@@ -130,6 +130,35 @@ func TestRecordPayloadCarriesPlaintextMetadataAndRedactsPeople(t *testing.T) {
 	}
 }
 
+// TestFingerprintHelpersPinConcreteDigests proves textFingerprint and
+// urlFingerprint preserve exact trimmed SHA-256 digests and empty-input
+// behavior independently of the SDK implementation.
+func TestFingerprintHelpersPinConcreteDigests(t *testing.T) {
+	t.Parallel()
+
+	const wantABC = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+	for _, tc := range []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"   \t\n ", ""},
+		{"abc", wantABC},
+		{"  abc  ", wantABC},
+	} {
+		if got := textFingerprint(tc.in); got != tc.want {
+			t.Errorf("textFingerprint(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	if got := urlFingerprint("   "); got != "" {
+		t.Errorf("urlFingerprint(blank) = %q, want empty", got)
+	}
+	const wantURL = "sha256:1a3476701d5b82be946e1e993e1fb5e97a785c6bcef600119095c430be4aa180"
+	if got := urlFingerprint("  https://example.atlassian.net/browse/ESHU-1  "); got != wantURL {
+		t.Errorf("urlFingerprint(padded) = %q, want %q", got, wantURL)
+	}
+}
+
 func TestRedactionsNameOnlyFieldsTheSourceHeld(t *testing.T) {
 	t.Parallel()
 
