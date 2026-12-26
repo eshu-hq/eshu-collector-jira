@@ -1,10 +1,15 @@
 # eshu-collector-jira
 
-In a nutshell: this little program reads work items from one Jira Cloud
-site and hands Eshu a checked, redacted summary of what it found. Eshu is
-the core system, and a collector is just a helper that reads one outside
-system and turns what it sees into facts, which are small typed records.
-This one only ever reads Jira. It never writes to Jira.
+This read-only collector ingests Jira Cloud work items, change history, site
+metadata, and pull-request/commit links as redacted facts so Eshu's context
+graph can connect tracked tickets and remediation work directly to the
+repositories, changes, and services they affect.
+
+Eshu is the core context-graph platform
+([Eshu docs](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md)),
+and a collector is a helper process that reads one external system and emits
+typed facts. This collector reads one Jira Cloud site per activation and never
+writes to Jira.
 
 ```mermaid
 flowchart LR
@@ -68,11 +73,31 @@ variables that hold them (for example `JIRA_EMAIL` and
 `JIRA_API_TOKEN`), and the collector sends
 `Authorization: Basic base64(email:token)`. Leave `email_env` unset and
 the same token is sent as `Authorization: Bearer <token>` instead;
-there is no OAuth option. Use a dedicated service account whose API
-token only needs read access: the Browse Projects permission (and View
-Issues where issue security applies) on every project your JQL selects.
-Full detail is in the
+there is no OAuth option. Full detail is in the
 [configuration reference](docs/reference/configuration.md).
+
+## Required permissions and least-privilege token scopes
+
+Use a dedicated read-only Jira Cloud service account. Every request this
+collector sends is read-only (`GET` endpoints plus the read-only
+`POST /rest/api/3/search/jql` query); no write, edit, transition, delete,
+or admin-mutation permission is ever needed.
+
+| Permission / scope | Requirement | Endpoints covered | Behavior if missing |
+| --- | --- | --- | --- |
+| Browse Projects on each project matched by `jql` / `jql_env` | Required | `/rest/api/3/search/jql`, `/rest/api/3/issue/{key}/changelog`, `/rest/api/3/issue/{key}/remotelink`, `/rest/api/3/project/search`, `/rest/api/3/issuetype/project`, `/rest/api/3/statuses/search`, `/rest/api/3/field/search` | Issue search, changelog, or remote links fail `terminal` (`permission_hidden`); metadata endpoints emit `work_item.metadata_warning` (`partial`) |
+| Issue security level access (where issue security schemes apply) | Required for secured issues | Issue search, changelog, and remote links | Restricted issues are hidden from search or fail with `permission_hidden` |
+| Account profile read | Optional | `/rest/api/3/myself` (timezone lookup) | Falls back to UTC with a ±15h client-side window filter |
+| View Development Tools project permission | Optional (`include_dev_status: true` by default) | `/rest/dev-status/latest/issue/summary`, `/rest/dev-status/latest/issue/detail` | Degrades to `partial` with a `work_item.metadata_warning`; set `include_dev_status: false` to skip |
+| Workflow read access | Optional | `/rest/api/3/workflows/search` | Degrades to `partial` with a `work_item.metadata_warning` (`permission_hidden`) |
+
+Classic Atlassian API tokens (`Basic` auth with `email_env` and
+`token_env`) inherit the service account's Jira project permissions. If
+you supply a scoped or bearer token (`token_env` without `email_env`),
+grant read-only Jira scopes only, never `write:*` or `manage:*` scopes.
+See the
+[configuration reference](docs/reference/configuration.md#jira-cloud-authentication)
+for credential environment variable rules.
 
 ## Documentation
 
@@ -83,7 +108,10 @@ Full detail is in the
 | [Concepts](docs/concepts/README.md) | What it does, the facts story, identity and grants, and what it never does |
 | [Configuration](docs/reference/configuration.md) | Every setting, credentials, limits, and identity on a switch |
 | [Facts](docs/reference/facts.md) | The fact kinds, schemas, and confidence, mirroring the manifest |
-| [Guides](docs/guides/README.md) | Seed and enable, operate, troubleshoot, release |
+| [Seed and enable](docs/guides/seed-and-enable.md) | Install the image into a component folder and enable an activation |
+| [Operate](docs/guides/operate.md) | Host signals, failure classes, and day-to-day checks |
+| [Troubleshoot](docs/guides/troubleshoot.md) | Diagnose failing claims from their failure class |
+| [Release](docs/guides/release.md) | Build, test, tag, and verify a published image |
 | [Diagrams](docs/diagrams/README.md) | Every diagram, each with a text version |
 | [Example config](config.example.yaml) | A full activation config you can copy and adapt |
 | [Manifest](manifest.yaml) | Component identity, fact list, and the core version range |
@@ -104,7 +132,7 @@ pins). The SDK modules this build uses are
   and factschema Go SDK modules.
 - [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) has deployment
   examples. It's related reading only; nothing here depends on it.
-- [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), and the 31-repo [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md).
+- [Eshu documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md), [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), and the [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md).
 
 ## Development
 

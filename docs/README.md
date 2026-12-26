@@ -8,13 +8,14 @@ the reference.
 | Page | What's in it |
 | --- | --- |
 | [Getting started](getting-started/README.md) | The fastest honest path to a first successful claim |
-| [Guides](guides/README.md) | Step-by-step jobs: seed, operate, troubleshoot, release |
+| [Seed and enable](guides/seed-and-enable.md) | Install the image into a component folder and enable an activation |
+| [Operate](guides/operate.md) | Host signals, failure classes, and day-to-day checks |
+| [Troubleshoot](guides/troubleshoot.md) | Diagnose failing claims from their failure class |
+| [Release](guides/release.md) | Build, test, tag, and verify a published image |
 | [Concepts](concepts/README.md) | What this is, why it's shaped this way, and the lines it won't cross |
 | [Reference](reference/README.md) | Every setting and every fact kind, kept exact |
 | [Architecture](architecture/README.md) | Where it sits in Eshu, its components, and its stack |
 | [Diagrams](diagrams/README.md) | Every diagram in one place, each with a text version |
-| [Decisions](decisions/README.md) | Architecture decision records (ADRs) and the template |
 | [Contributing](../CONTRIBUTING.md) | Local setup, `make ci`, and pull-request rules |
 
-
-Back to the [project README](../README.md).
+Back to the [project README](../README.md) or [central Eshu docs](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md).
