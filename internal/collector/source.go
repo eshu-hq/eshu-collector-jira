@@ -13,6 +13,8 @@ import (
 	"time"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+
+	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
 )
 
 const (
@@ -76,7 +78,13 @@ func (h Handler) newClient(target TargetConfig) (EvidenceClient, error) {
 func (h Handler) Handle(ctx context.Context, request Request) sdk.Result {
 	started := h.now()
 	claim := request.Claim
-	settings, err := ParseSettings(request.Config, claim.Scope.ID, h.getenv)
+	config, cursorReason := stripHostScopeCursor(request.Config)
+	if cursorReason != "" {
+		// Tolerance only: the injected cursor is ignored and the claim runs a
+		// full collection. The reason is a closed token, never the value.
+		scopecursor.LogDecision(h.Log, scopecursor.DecisionIgnoredInvalid, cursorReason)
+	}
+	settings, err := ParseSettings(config, claim.Scope.ID, h.getenv)
 	if err != nil {
 		// ConfigError text names config keys only and never quotes a
 		// configured value, so it is safe for the diagnostic log line.
