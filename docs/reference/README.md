@@ -8,6 +8,7 @@ prose.
 | --- | --- |
 | [Configuration](configuration.md) | Every setting, credentials, limits, identity on a switch, and the exact version pins |
 | [Facts](facts.md) | The nine fact kinds, schemas, and confidence, mirroring the manifest |
+| [Change detection](change-detection.md) | The scope cursor, the JQL probe, the six-hour full reconcile, and what the probe cannot see |
 
 Related: [example config](../../config.example.yaml),
 [manifest](../../manifest.yaml),

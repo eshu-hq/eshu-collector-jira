@@ -28,4 +28,17 @@
 // are omitted or redacted before emission. Credentials are read from
 // environment variables named in the activation config and never enter facts,
 // source URIs, logs, or statuses.
+//
+// Change detection: the host injects a stored scope cursor under
+// Request.Config["host_scope_cursor"] and accepts an optional top-level
+// "cursor" object beside the result (see internal/scopecursor). When the
+// stored cursor matches the effective config (config_fingerprint,
+// digest_version) and its last full reconcile is under FullReconcileMaxAge old,
+// the collector issues one JQL search for an issue updated since the
+// watermark and returns an unchanged result without reading anything else when
+// there is none. Otherwise it runs the full collection and stores a minute
+// resolution watermark with a WatermarkOverlap. A partial or degraded
+// collection holds the cursor; retryable and terminal results never carry
+// one. The probe cannot see deletes or changes that leave an issue's updated
+// time alone, so the age cap forces a periodic full reconcile.
 package collector

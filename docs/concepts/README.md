@@ -21,8 +21,8 @@ just means the source said so and Eshu hasn't checked it directly.
 
 
 The component behind that table is `dev.eshu.collector.jira`, version
-`0.2.1`, collector kind `jira`. It declares support for Eshu core
-`>=0.0.5 <0.2.0` and speaks `collector-sdk/v1alpha1` over the process
+`0.3.0`, collector kind `jira`. It declares support for Eshu core
+`>=0.1.1 <0.2.0` and speaks `collector-sdk/v1alpha1` over the process
 adapter. It's worth checking that range against your core version
 before you enable it, because a mismatch makes the host refuse the
 component.
@@ -41,9 +41,13 @@ A run ends as `complete`, `partial` (some site details were hidden or
 unsupported and became warnings), `retryable` (try again later, say
 after a rate limit), or `terminal` (stop; a person needs to fix
 something first). A failed run returns no facts. Eshu spots duplicate
-work with a freshness hint, a digest of the time window and every fact
-returned. The collector never returns `unchanged`, because the host
-sends no earlier digest to compare with.
+work with a freshness hint, a digest of every fact returned (the time
+window itself is left out, so two polls of the same issues match).
+
+A claim can also end `unchanged`, with no facts, when the host has
+stored a scope cursor from an earlier clean run. See
+[change detection](../reference/change-detection.md) for how that
+decision is made and what it cannot see.
 
 ## Identity, and why grants matter
 

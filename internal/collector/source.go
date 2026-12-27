@@ -76,12 +76,22 @@ func (h Handler) newClient(target TargetConfig) (EvidenceClient, error) {
 // failure state, never lets a credential into a result, and echoes the claim
 // unchanged so the host's identity check passes.
 func (h Handler) Handle(ctx context.Context, request Request) sdk.Result {
+	result, _ := h.HandleWithCursor(ctx, request)
+	return result
+}
+
+// HandleWithCursor is Handle plus the host scope cursor: it returns the cursor
+// update to encode beside the result, nil when none may be emitted (always nil
+// for a retryable or terminal result). Handle drops the update, so callers that
+// only need the result stay unchanged.
+func (h Handler) HandleWithCursor(ctx context.Context, request Request) (sdk.Result, *scopecursor.Update) {
 	started := h.now()
 	claim := request.Claim
-	config, cursorReason := stripHostScopeCursor(request.Config)
+	cursorState, haveCursor, config, cursorReason := scopecursor.ExtractFromConfig(request.Config)
 	if cursorReason != "" {
-		// Tolerance only: the injected cursor is ignored and the claim runs a
-		// full collection. The reason is a closed token, never the value.
+		// A malformed injected cursor is a miss, never a failure: the claim
+		// runs a full collection. The reason is a closed token, never the
+		// value.
 		scopecursor.LogDecision(h.Log, scopecursor.DecisionIgnoredInvalid, cursorReason)
 	}
 	settings, err := ParseSettings(config, claim.Scope.ID, h.getenv)
@@ -89,18 +99,22 @@ func (h Handler) Handle(ctx context.Context, request Request) sdk.Result {
 		// ConfigError text names config keys only and never quotes a
 		// configured value, so it is safe for the diagnostic log line.
 		h.logConfigFailure(claim, err)
-		return budgetResult(claim, started, configFailureClass(err))
+		return budgetResult(claim, started, configFailureClass(err)), nil
 	}
 	runCtx, cancel, ok := claimContext(ctx, claim, started, settings.Limits)
 	defer cancel()
 	if !ok {
 		h.logFailure(claim, FailureClaimDeadline, "", 0, CollectionStats{})
-		return failureResult(claim, started, Failure{Class: FailureClaimDeadline}, 0)
+		return failureResult(claim, started, Failure{Class: FailureClaimDeadline}, 0), nil
 	}
 	client, err := h.newClient(settings.Target)
 	if err != nil {
 		h.logConfigFailure(claim, err)
-		return budgetResult(claim, started, FailureInvalidConfig)
+		return budgetResult(claim, started, FailureInvalidConfig), nil
+	}
+	plan := planCursor(cursorState, haveCursor, settings, started)
+	if result, update, ok := h.probeUnchanged(runCtx, client, settings, &plan, claim); ok {
+		return result, update
 	}
 	window := CollectionWindow{Since: started.Add(-settings.Target.UpdatedLookback), Until: started}
 	collected, err := client.CollectWorkItemEvidence(runCtx, settings.Target, window)
@@ -122,10 +136,15 @@ func (h Handler) Handle(ctx context.Context, request Request) sdk.Result {
 		}
 		latency := h.now().Sub(started)
 		h.logFailure(claim, failure.Class, failure.Operation, failure.HTTPStatus, failure.Stats)
-		return failureResult(claim, started, failure, latency)
+		return failureResult(claim, started, failure, latency), nil
 	}
 	collected.Stats.StaleWindows += windowStaleness(window, started, settings.Target.UpdatedLookback)
-	return h.completeResult(claim, settings, collected, started)
+	result := h.completeResult(claim, settings, collected, started)
+	result, update, decision, reason := plan.finishCursor(result, collected, h.now().Sub(started))
+	if update != nil {
+		scopecursor.LogDecision(h.Log, decision, reason)
+	}
+	return result, update
 }
 
 // clampedDeadlineTimeout returns how long the collector may work on a claim:

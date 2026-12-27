@@ -3,7 +3,8 @@
 
 // Command collector is the Eshu Jira collector entrypoint. With no arguments
 // (or --sdk-stdio) it serves one claim: it reads one collector-sdk/v1alpha1
-// request from stdin and writes one result to stdout. With the seed
+// request from stdin and writes one result to stdout, with an optional
+// top-level "cursor" object for the host scope cursor. With the seed
 // subcommand it writes its own binary and manifest into a directory so an
 // init container can install the component without a shell.
 package main

@@ -218,22 +218,10 @@ func boundedJQLInLocation(raw string, window CollectionWindow, loc *time.Locatio
 	if loc == nil {
 		loc = time.UTC
 	}
-	base := strings.TrimSpace(raw)
+	base, order := splitJQLOrder(raw)
 	since := window.Since.In(loc).Format(jiraJQLTimeLayout)
 	until := window.Until.In(loc).Format(jiraJQLTimeLayout)
 	windowClause := fmt.Sprintf(`updated >= "%s" AND updated <= "%s"`, since, until)
-	if base == "" {
-		return windowClause + " ORDER BY updated ASC"
-	}
-	order := ""
-	lower := strings.ToLower(base)
-	if strings.HasPrefix(lower, "order by ") {
-		order = base
-		base = ""
-	} else if idx := strings.LastIndex(lower, " order by "); idx >= 0 {
-		order = strings.TrimSpace(base[idx:])
-		base = strings.TrimSpace(base[:idx])
-	}
 	if order == "" {
 		order = "ORDER BY updated ASC"
 	}
@@ -241,4 +229,18 @@ func boundedJQLInLocation(raw string, window CollectionWindow, loc *time.Locatio
 		return windowClause + " " + order
 	}
 	return fmt.Sprintf("(%s) AND %s %s", base, windowClause, order)
+}
+
+// splitJQLOrder separates a JQL query into its filter and its trailing ORDER
+// BY clause, either of which may be empty.
+func splitJQLOrder(raw string) (base string, order string) {
+	base = strings.TrimSpace(raw)
+	lower := strings.ToLower(base)
+	if strings.HasPrefix(lower, "order by ") {
+		return "", base
+	}
+	if idx := strings.LastIndex(lower, " order by "); idx >= 0 {
+		return strings.TrimSpace(base[:idx]), strings.TrimSpace(base[idx:])
+	}
+	return base, ""
 }

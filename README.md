@@ -112,6 +112,7 @@ for credential environment variable rules.
 | [Concepts](docs/concepts/README.md) | What it does, the facts story, identity and grants, and what it never does |
 | [Configuration](docs/reference/configuration.md) | Every setting, credentials, limits, and identity on a switch |
 | [Facts](docs/reference/facts.md) | The fact kinds, schemas, and confidence, mirroring the manifest |
+| [Change detection](docs/reference/change-detection.md) | How a claim ends `unchanged`, the JQL probe, and the six-hour full reconcile |
 | [Seed and enable](docs/guides/seed-and-enable.md) | Install the image into a component folder and enable an activation |
 | [Operate](docs/guides/operate.md) | Host signals, failure classes, and day-to-day checks |
 | [Troubleshoot](docs/guides/troubleshoot.md) | Diagnose failing claims from their failure class |

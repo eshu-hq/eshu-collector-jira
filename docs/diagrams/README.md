@@ -30,16 +30,25 @@ sequenceDiagram
   participant H as Eshu host
   participant C as This collector
   participant J as Jira Cloud
-  H->>C: one claim on stdin
+  H->>C: one claim on stdin, with the stored scope cursor if any
   C->>C: check config and resolve credentials
+  opt stored cursor matches and is under 6 hours old
+    C->>J: one search for an issue updated since the watermark
+    J-->>C: none found
+    C-->>H: unchanged result, no facts, cursor kept
+  end
   C->>J: bounded reads for issues, history, links, site details
   J-->>C: responses
   C->>C: redact, build facts, check budgets
-  C-->>H: one result on stdout
+  C-->>H: one result on stdout, with a cursor update or hold
   H->>H: validate and commit, or record the failure class
 ```
 
-Text version: the host sends one claim, the collector checks its config
-and credentials, reads Jira within its limits, redacts and builds
-facts, and returns one result. The host then validates and commits it,
-or records why it failed.
+Text version: the host sends one claim, with the stored cursor if it
+has one. The collector checks its config and credentials. If the cursor
+still matches and the last full run was under six hours ago, it asks
+Jira for one issue updated since then and, if there is none, returns
+`unchanged` without reading anything else. Otherwise it reads Jira
+within its limits, redacts and builds facts, and returns one result
+with a cursor update (or a hold when the run was partial). The host
+then validates and commits it, or records why it failed.

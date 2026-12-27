@@ -13,8 +13,11 @@ The main signal is the failure class on the work item. On current Eshu
 fact counts), and it honours `retry_after_seconds`, the wait the
 collector asks for before a retry, capped at one hour.
 
-The collector also writes one JSON line per claim to stderr with the
-failed step, HTTP status, and counts. The host keeps only the byte
+The collector also writes a JSON line per claim to stderr with the
+failed step, HTTP status, and counts, plus one `scope_cursor` line when
+the claim sends a cursor (see [change detection](../reference/change-detection.md)).
+A claim can also end `unchanged`: a cheap Jira search found no issue
+updated since the last clean run, so the result carries no facts. The host keeps only the byte
 count and drops the text, so that line only helps in a local run
 (`collector --sdk-stdio < request.json`) or in tests. This collector
 emits no metrics or spans of its own: the manifest declares the prefix

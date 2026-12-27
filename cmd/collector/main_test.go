@@ -15,6 +15,7 @@ import (
 	"time"
 
 	collector "github.com/eshu-hq/eshu-collector-jira/internal/collector"
+	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
@@ -85,9 +86,16 @@ func TestRunClaimWritesOneValidResultToStdout(t *testing.T) {
 		}
 		decoder := json.NewDecoder(&stdout)
 		decoder.DisallowUnknownFields()
-		var result sdk.Result
-		if err := decoder.Decode(&result); err != nil {
-			t.Fatalf("stdout is not one SDK result: %v", err)
+		var wire struct {
+			sdk.Result
+			Cursor *scopecursor.Update `json:"cursor"`
+		}
+		if err := decoder.Decode(&wire); err != nil {
+			t.Fatalf("stdout is not one SDK result with an optional cursor: %v", err)
+		}
+		result := wire.Result
+		if wire.Cursor == nil || wire.Cursor.CursorValue != result.Generation.FreshnessHint || wire.Cursor.Hold {
+			t.Fatalf("cursor = %+v, want a full-emit cursor carrying the freshness hint", wire.Cursor)
 		}
 		if decoder.More() {
 			t.Fatal("stdout carries more than one JSON value")
@@ -103,8 +111,12 @@ func TestRunClaimWritesOneValidResultToStdout(t *testing.T) {
 				t.Fatalf("output leaks a credential: %s", text)
 			}
 		}
-		if lines := strings.Count(strings.TrimSpace(stderr.String()), "\n"); lines != 0 {
-			t.Fatalf("stderr = %q, want exactly one log line", stderr.String())
+		// One claim log line plus one bounded scope_cursor decision line.
+		if lines := strings.Count(strings.TrimSpace(stderr.String()), "\n"); lines != 1 {
+			t.Fatalf("stderr = %q, want a claim line and a scope_cursor line", stderr.String())
+		}
+		if !strings.Contains(stderr.String(), `"cursor_decision":"miss"`) {
+			t.Fatalf("stderr = %q, want a miss decision for a claim with no stored cursor", stderr.String())
 		}
 	}
 }
