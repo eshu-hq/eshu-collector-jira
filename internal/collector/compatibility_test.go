@@ -12,8 +12,11 @@ import (
 )
 
 // supportedCoreRange is the manifest compatibleCore this collector pins,
-// matching the sdk-compatibility row for SDK v0.3.0.
-const supportedCoreRange = ">=0.0.5 <0.2.0"
+// matching the sdk-compatibility row for SDK v0.3.0. The lower bound is the
+// first core that strictly decodes and bounds the host_scope_cursor wire
+// object (eshu-hq/eshu#13386), which this collector now honors and writes: a
+// pre-#13386 v0.1.0 core would reject the "cursor" result field.
+const supportedCoreRange = ">=0.1.1 <0.2.0"
 
 // TestCompatibilityMatrixSupportedPair proves the pinned SDK v0.3.0 protocol
 // and manifest range pass conformance together.
@@ -27,8 +30,11 @@ func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 	if manifest.Spec.Runtime.SDKProtocol != sdk.ProtocolVersionV1Alpha1 {
 		t.Fatalf("SDKProtocol = %q, want %q", manifest.Spec.Runtime.SDKProtocol, sdk.ProtocolVersionV1Alpha1)
 	}
-	if hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.0") {
-		t.Fatalf("pinned range %q must cover supported core 0.1.0", manifest.Spec.CompatibleCore)
+	if hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.1") {
+		t.Fatalf("pinned range %q must cover supported core 0.1.1", manifest.Spec.CompatibleCore)
+	}
+	if !hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.0") {
+		t.Fatalf("pinned range %q must reject the pre-#13386 core 0.1.0 (fail closed)", manifest.Spec.CompatibleCore)
 	}
 	result, _ := collectScenario(t, "basic")
 	report := conformance.Run(conformanceRequest(manifest, result))
@@ -62,8 +68,8 @@ func TestCompatibilityMatrixRejectsUnsupportedVersions(t *testing.T) {
 
 	futureCore := loadManifestForMatrix(t)
 	futureCore.Spec.CompatibleCore = ">=9.0.0 <10.0.0"
-	if !hostRejectsCoreRange(futureCore.Spec.CompatibleCore, "0.1.0") {
-		t.Fatal("future core range must not cover running core 0.1.0")
+	if !hostRejectsCoreRange(futureCore.Spec.CompatibleCore, "0.1.1") {
+		t.Fatal("future core range must not cover running core 0.1.1")
 	}
 }
 

@@ -89,14 +89,14 @@ func TestHostScopeCursorIsToleratedWithByteIdenticalOutput(t *testing.T) {
 				t.Fatalf("output differs from the same request without %s", hostScopeCursorKey)
 			}
 			if bytes.Contains(got, []byte(`"cursor"`)) {
-				t.Fatal(`output carries a "cursor" field; this release emits none`)
+				t.Fatal(`Handle must return the bare SDK result; the cursor travels via HandleWithCursor`)
 			}
 			if strings.Contains(logs, "SECRET-VALUE-9") {
 				t.Fatalf("log line quotes cursor input: %q", logs)
 			}
 			if tc.wantReason == "" {
-				if strings.Contains(logs, "scope_cursor") {
-					t.Fatalf("log = %q, want no cursor diagnostic for a tolerated value", logs)
+				if strings.Contains(logs, "ignored_invalid") {
+					t.Fatalf("log = %q, want no ignored_invalid line for a tolerated value", logs)
 				}
 				return
 			}

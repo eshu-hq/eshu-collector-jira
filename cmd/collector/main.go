@@ -5,18 +5,18 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"time"
 
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 	sdkseed "github.com/eshu-hq/eshu-sdk/collector/seed"
 
 	component "github.com/eshu-hq/eshu-collector-jira"
 	collector "github.com/eshu-hq/eshu-collector-jira/internal/collector"
+	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
 )
 
 func main() {
@@ -80,12 +80,26 @@ func runClaim(
 		return err
 	}
 	handler := collector.Handler{Getenv: getenv, Now: now, Log: stderr}
-	result := handler.Handle(ctx, request)
-	encoded, err := json.Marshal(result)
-	if err != nil {
-		return errors.New("encode result")
+	result, update := handler.HandleWithCursor(ctx, request)
+	return writeResult(stdout, stderr, result, update)
+}
+
+// writeResult encodes the claim result with its optional host scope cursor.
+// A cursor that fails wire validation is never sent as-is: the host would
+// reject the whole result. On a committed complete or partial result, it is
+// replaced with the unconfirmed sentinel so the host clears any stale
+// watermark and forces a full collection on the next claim; on unchanged,
+// retryable, or terminal results, it is dropped.
+func writeResult(stdout io.Writer, stderr io.Writer, result sdk.Result, update *scopecursor.Update) error {
+	if err := scopecursor.ValidateUpdate(update); err != nil {
+		scopecursor.LogDecision(stderr, scopecursor.DecisionIgnoredInvalid, scopecursor.InvalidReasonBoundsExceeded)
+		if result.State == sdk.ResultComplete || result.State == sdk.ResultPartial {
+			update = collector.UnconfirmedCursorUpdate()
+		} else {
+			update = nil
+		}
 	}
-	if _, err := stdout.Write(append(encoded, '\n')); err != nil {
+	if err := scopecursor.Encode(stdout, result, update); err != nil {
 		return fmt.Errorf("write result: %w", err)
 	}
 	return nil

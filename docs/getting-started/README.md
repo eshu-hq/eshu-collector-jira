@@ -27,7 +27,7 @@ terminal `invalid_config` result, because `token_env` must resolve to
 a credential before any Jira call is made.
 
 1. Check your core version fits the range in the [manifest](../../manifest.yaml)
-   (`>=0.0.5 <0.2.0`). A mismatch makes the host refuse the component.
+   (`>=0.1.1 <0.2.0`). A mismatch makes the host refuse the component.
 2. Copy [config.example.yaml](../../config.example.yaml). Set `site_id` and
    `base_url` for your site, exactly one of `jql` / `jql_env`, and the
    `email_env` / `token_env` names (for example `JIRA_EMAIL` and

@@ -140,9 +140,10 @@ type limitsConfig struct {
 // resolves the credential environment variables the config names. Unknown
 // keys fail closed so a misspelled limit cannot be silently ignored.
 //
-// The host-owned host_scope_cursor key is tolerated, never honored: it is
+// The host-owned host_scope_cursor key is not an activation setting: it is
 // stripped before strict decoding so a host that injects it cannot make the
 // claim fail, and a malformed or oversized value is ignored the same way.
+// Handler.HandleWithCursor reads the cursor itself, before this runs.
 func ParseSettings(raw map[string]any, claimScopeID string, getenv func(string) string) (Settings, error) {
 	var cfg activationConfig
 	raw, _ = stripHostScopeCursor(raw)
@@ -178,11 +179,9 @@ func ParseSettings(raw map[string]any, claimScopeID string, getenv func(string) 
 }
 
 // stripHostScopeCursor removes the host-owned host_scope_cursor key from the
-// activation config without mutating the caller's map. This release only
-// tolerates the key: the cursor state is discarded and the claim runs a normal
-// full collection. It returns a closed invalid reason (empty when the key was
-// absent, null, or well formed) so the caller can log one bounded diagnostic;
-// a malformed or oversized value never becomes an error.
+// activation config without mutating the caller's map, discarding the state.
+// It returns a closed invalid reason (empty when the key was absent, null, or
+// well formed); a malformed or oversized value never becomes an error.
 func stripHostScopeCursor(raw map[string]any) (map[string]any, string) {
 	_, _, stripped, reason := scopecursor.ExtractFromConfig(raw)
 	return stripped, reason
