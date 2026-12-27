@@ -157,20 +157,35 @@ func TestRunClaimSecondClaimIsUnchangedOverTheWire(t *testing.T) {
 	}
 }
 
-func TestWriteResultDropsACursorThatFailsWireValidation(t *testing.T) {
+func TestWriteResultHandlesInvalidCursorByResultState(t *testing.T) {
 	t.Parallel()
 
-	result := sdk.Result{ProtocolVersion: sdk.ProtocolVersionV1Alpha1, State: sdk.ResultComplete}
 	bad := &scopecursor.Update{CursorValue: strings.Repeat("x", scopecursor.MaxCursorValueBytes+1)}
-	var stdout, stderr bytes.Buffer
-	if err := writeResult(&stdout, &stderr, result, bad); err != nil {
-		t.Fatalf("writeResult() error = %v, want the result sent without the bad cursor", err)
+	for _, state := range []sdk.ResultState{sdk.ResultComplete, sdk.ResultPartial} {
+		result := sdk.Result{ProtocolVersion: sdk.ProtocolVersionV1Alpha1, State: state}
+		var stdout, stderr bytes.Buffer
+		if err := writeResult(&stdout, &stderr, result, bad); err != nil {
+			t.Fatalf("writeResult(%s) error = %v", state, err)
+		}
+		if !strings.Contains(stdout.String(), `"cursor":{"cursor_value":"jira-unconfirmed"}`) {
+			t.Fatalf("stdout(%s) = %s, want unconfirmed sentinel cursor", state, stdout.String())
+		}
+		if !strings.Contains(stderr.String(), "ignored_invalid") {
+			t.Fatalf("stderr(%s) = %q, want a bounded diagnostic", state, stderr.String())
+		}
 	}
-	if strings.Contains(stdout.String(), `"cursor"`) || !strings.Contains(stdout.String(), `"state":"complete"`) {
-		t.Fatalf("stdout = %s, want the result without a cursor", stdout.String())
-	}
-	if !strings.Contains(stderr.String(), "ignored_invalid") {
-		t.Fatalf("stderr = %q, want a bounded diagnostic", stderr.String())
+	for _, state := range []sdk.ResultState{sdk.ResultUnchanged, sdk.ResultRetryable, sdk.ResultTerminal} {
+		result := sdk.Result{ProtocolVersion: sdk.ProtocolVersionV1Alpha1, State: state}
+		var stdout, stderr bytes.Buffer
+		if err := writeResult(&stdout, &stderr, result, bad); err != nil {
+			t.Fatalf("writeResult(%s) error = %v", state, err)
+		}
+		if strings.Contains(stdout.String(), `"cursor"`) {
+			t.Fatalf("stdout(%s) = %s, want no cursor", state, stdout.String())
+		}
+		if !strings.Contains(stderr.String(), "ignored_invalid") {
+			t.Fatalf("stderr(%s) = %q, want a bounded diagnostic", state, stderr.String())
+		}
 	}
 }
 

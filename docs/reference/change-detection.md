@@ -9,7 +9,7 @@ has any issue in this scope changed since the last clean run?
 
 | Stored cursor | What the collector does | Result |
 | --- | --- | --- |
-| none, unreadable, or written under other settings | Full collection | `complete` with a new cursor |
+| none, unreadable, unconfirmed (`jira-unconfirmed`), or written under other settings | Full collection | `complete` with a new cursor (or `partial` / degraded `complete` with `jira-unconfirmed`) |
 | valid, full reconcile not yet due | One Jira search for a single issue updated since the watermark | See below |
 | valid, but the last full reconcile is six hours old or more | Full collection, no probe | `complete` with a new cursor |
 
@@ -30,8 +30,8 @@ collection, never a missed update.
 
 | Field | Value |
 | --- | --- |
-| `cursor_value` | The freshness hint of the last clean full collection |
-| `watermark_at` | The time the full collection began, minus 5 minutes, rounded down to the minute |
+| `cursor_value` | The freshness hint of the last clean full collection, or `jira-unconfirmed` after a partial or degraded commit |
+| `watermark_at` | The time the full collection began, minus 5 minutes, rounded down to the minute (omitted on `jira-unconfirmed`) |
 | `metadata.config_fingerprint` | SHA-256 of the non-secret settings: provider, scope, site, base URL, JQL, limits, lookback, dev-status options. Never a credential |
 | `metadata.digest_version` | `jira-cursor-v1`. A change to how any of this is computed bumps it |
 | `metadata.full_at` | When the last full collection began. An `unchanged` claim keeps it, so the six-hour cap keeps counting |
@@ -53,23 +53,39 @@ That is why a full collection runs at least every **6 hours** whatever the
 probe says. Until then, those changes can show up late. The cap is fixed in
 the collector and is not a setting.
 
-## When the cursor is held
+## Partial and degraded runs
 
-If a run finishes `partial` (a warning, a truncated search, a truncated
-changelog or link list, or a result trimmed to fit `maxResultBytes`), the
-collector sends `cursor: {"hold": true}`. The host keeps the previous cursor,
-so the next claim cannot skip past data this run failed to read. A
-`retryable` or `terminal` result never carries a cursor.
+Because Eshu core commits both `partial` and degraded `complete` results as the
+scope's active generation, keeping the previous cursor with `hold: true` would
+leave the prior clean `watermark_at` pinned in Postgres. If nothing changed in
+Jira before the next claim, the JQL probe would return zero issues and wrongly
+emit `unchanged`, leaving skipped data missing for up to six hours.
+
+Instead, on any committed `partial` or degraded `complete` run (metadata
+warnings, truncated search or lists, result trimmed to fit `maxResultBytes`,
+partial failures, stale windows, empty digest, or an invalid cursor build), the
+collector advances the cursor to an explicit unconfirmed sentinel:
+`cursor: {"cursor_value": "jira-unconfirmed"}` (with `hold` false/omitted and
+`watermark_at`, `etag`, `serial`, and `metadata` omitted/empty). That clears
+`watermark_at` and `metadata` in the host store, so the next claim skips the
+JQL probe, cannot emit `unchanged`, and runs a full collection. Degraded and
+partial results also keep their own degraded `generation.freshness_hint` and
+never copy the prior clean digest. A `retryable` or `terminal` result never
+carries a cursor.
 
 ## Operator signals
 
-Each claim that sends a cursor also writes one JSON line to stderr:
+Each claim that emits a cursor (or ignores a malformed injected cursor) also
+writes one JSON line to stderr:
 `{"event":"scope_cursor","cursor_decision":"...","reason":"..."}`. The
-decision is one of `miss`, `unchanged`, `advanced`, `held`, `ignored_invalid`,
-or `backstop_forced`, and the reason is a fixed token (for example
-`no_cursor`, `guard_mismatch`, `probe_no_updates`, `full_reconcile_due`). The
-host keeps only a byte count of stderr, so the line helps in a local run and
-in tests, not in production dashboards.
+decision is one of `miss`, `unchanged`, `advanced`, `ignored_invalid`, or
+`backstop_forced`, and the reason is a fixed token (for example `no_cursor`,
+`unconfirmed_cursor`, `guard_mismatch`, `probe_no_updates`,
+`degraded_collection`, `full_reconcile_due`). A `retryable` or `terminal` claim
+with a valid or absent stored cursor emits no `scope_cursor` stderr line (only a
+malformed injected cursor logs `ignored_invalid` before the claim fails). The
+host keeps only a byte count of stderr, so the line helps in a local run and in
+tests, not in production dashboards.
 
 ## Core version
 

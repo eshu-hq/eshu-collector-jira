@@ -37,8 +37,10 @@
 // the collector issues one JQL search for an issue updated since the
 // watermark and returns an unchanged result without reading anything else when
 // there is none. Otherwise it runs the full collection and stores a minute
-// resolution watermark with a WatermarkOverlap. A partial or degraded
-// collection holds the cursor; retryable and terminal results never carry
-// one. The probe cannot see deletes or changes that leave an issue's updated
-// time alone, so the age cap forces a periodic full reconcile.
+// resolution watermark with a WatermarkOverlap. Any committed partial or
+// degraded collection advances the cursor to the UnconfirmedCursorValue
+// sentinel ("jira-unconfirmed", with watermark and metadata cleared) so the
+// next claim runs a full collection; retryable and terminal results never
+// carry a cursor. The probe cannot see deletes or changes that leave an
+// issue's updated time alone, so the age cap forces a periodic full reconcile.
 package collector

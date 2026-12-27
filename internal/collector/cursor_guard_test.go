@@ -5,6 +5,7 @@ package collector
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -28,6 +29,18 @@ func TestUnusableStoredCursorForcesFullEmit(t *testing.T) {
 		"config fingerprint changed": {
 			mutate: func(c map[string]any) { c["metadata"].(map[string]any)[scopecursor.MetaConfigFingerprint] = "other" },
 			reason: reasonGuardMismatch,
+		},
+		"unconfirmed sentinel": {
+			mutate: func(c map[string]any) {
+				c["cursor_value"] = UnconfirmedCursorValue
+				delete(c, "watermark_at")
+				delete(c, "metadata")
+			},
+			reason: reasonUnconfirmedCursor,
+		},
+		"unconfirmed sentinel with watermark and guards": {
+			mutate: func(c map[string]any) { c["cursor_value"] = UnconfirmedCursorValue },
+			reason: reasonUnconfirmedCursor,
 		},
 		"digest version changed": {
 			mutate: func(c map[string]any) {
@@ -139,7 +152,7 @@ func TestProbeFailureFallsBackToFullCollection(t *testing.T) {
 	}
 }
 
-func TestDegradedCollectionHoldsTheCursor(t *testing.T) {
+func TestDegradedCollectionAdvancesToUnconfirmedSentinel(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"degraded", "paged"} {
@@ -151,23 +164,24 @@ func TestDegradedCollectionHoldsTheCursor(t *testing.T) {
 				if run.result.State != sdk.ResultPartial {
 					t.Fatalf("State = %q, want partial", run.result.State)
 				}
-				if run.update == nil || !run.update.Hold || run.update.CursorValue != "" || run.update.WatermarkAt != "" || len(run.update.Metadata) != 0 {
-					t.Fatalf("update = %+v, want a bare hold", run.update)
+				if run.result.Generation.FreshnessHint == first.result.Generation.FreshnessHint {
+					t.Fatal("partial claim copied stale clean digest into generation.freshness_hint")
 				}
+				assertUnconfirmedSentinel(t, run.update)
 				var out bytes.Buffer
 				if err := scopecursor.Encode(&out, run.result, run.update); err != nil {
 					t.Fatalf("Encode() error = %v", err)
 				}
-				if !strings.Contains(out.String(), `"cursor":{"hold":true}`) {
-					t.Fatalf("encoded result lacks the hold cursor: %s", out.String()[:min(out.Len(), 200)])
+				if !strings.Contains(out.String(), `"cursor":{"cursor_value":"jira-unconfirmed"}`) || strings.Contains(out.String(), `"hold":true`) {
+					t.Fatalf("encoded result lacks the unconfirmed sentinel cursor: %s", out.String()[:min(out.Len(), 200)])
 				}
-				mustLogDecision(t, run.logs, scopecursor.DecisionHeld, reasonDegraded)
+				mustLogDecision(t, run.logs, scopecursor.DecisionAdvanced, reasonDegraded)
 			}
 		})
 	}
 }
 
-func TestCollectionDegradedAndEmptyDigestHold(t *testing.T) {
+func TestCollectionDegradedEmptyDigestAndInvalidCursorEmitSentinel(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]CollectionResult{
@@ -184,17 +198,48 @@ func TestCollectionDegradedAndEmptyDigestHold(t *testing.T) {
 		plan := cursorPlan{}
 		withHint := sdk.Result{State: sdk.ResultComplete, Generation: sdk.Generation{FreshnessHint: "hint"}}
 		_, update, decision, reason := plan.finishCursor(withHint, collected, 0)
-		if update == nil || !update.Hold || decision != scopecursor.DecisionHeld || reason != reasonDegraded {
-			t.Errorf("%s: update=%+v decision=%q reason=%q, want a hold on a complete-but-degraded result", name, update, decision, reason)
+		assertUnconfirmedSentinel(t, update)
+		if decision != scopecursor.DecisionAdvanced || reason != reasonDegraded {
+			t.Errorf("%s: decision=%q reason=%q, want advanced/%s", name, decision, reason, reasonDegraded)
 		}
 	}
 	if collectionDegraded(CollectionResult{}) {
 		t.Error("a clean collection reported degraded")
 	}
-	plan := cursorPlan{}
-	_, update, decision, reason := plan.finishCursor(sdk.Result{State: sdk.ResultComplete}, CollectionResult{}, 0)
-	if update == nil || !update.Hold || decision != scopecursor.DecisionHeld || reason != reasonNoDigest {
-		t.Errorf("empty digest: update=%+v decision=%q reason=%q, want a hold", update, decision, reason)
+	for name, hint := range map[string]string{"empty": "", "sentinel": UnconfirmedCursorValue} {
+		plan := cursorPlan{}
+		_, update, decision, reason := plan.finishCursor(
+			sdk.Result{State: sdk.ResultComplete, Generation: sdk.Generation{FreshnessHint: hint}},
+			CollectionResult{}, 0,
+		)
+		assertUnconfirmedSentinel(t, update)
+		if decision != scopecursor.DecisionAdvanced || reason != reasonNoDigest {
+			t.Errorf("%s digest: decision=%q reason=%q, want advanced/%s", name, decision, reason, reasonNoDigest)
+		}
+	}
+	// Invalid cursor build (oversized fullUpdate or invalid keepUpdate) must
+	// also emit the unconfirmed sentinel and never drop the cursor silently.
+	oversized := strings.Repeat("x", scopecursor.MaxCursorValueBytes+1)
+	res, update, decision, reason := (cursorPlan{started: baseTime()}).finishCursor(
+		sdk.Result{State: sdk.ResultComplete, Generation: sdk.Generation{FreshnessHint: oversized}},
+		CollectionResult{}, 0,
+	)
+	assertUnconfirmedSentinel(t, update)
+	if res.State != sdk.ResultComplete || decision != scopecursor.DecisionIgnoredInvalid || reason != scopecursor.InvalidReasonBoundsExceeded {
+		t.Errorf("oversized hint: state=%q decision=%q reason=%q", res.State, decision, reason)
+	}
+	badKeep := cursorPlan{
+		started:  baseTime(),
+		reusable: true,
+		state:    scopecursor.State{CursorValue: "hint", Metadata: map[string]string{"": "bad"}},
+	}
+	res, update, decision, reason = badKeep.finishCursor(
+		sdk.Result{State: sdk.ResultComplete, Generation: sdk.Generation{FreshnessHint: "hint"}},
+		CollectionResult{}, 0,
+	)
+	assertUnconfirmedSentinel(t, update)
+	if res.State != sdk.ResultComplete || decision != scopecursor.DecisionIgnoredInvalid || reason != scopecursor.InvalidReasonBoundsExceeded {
+		t.Errorf("bad keepUpdate: state=%q decision=%q reason=%q", res.State, decision, reason)
 	}
 }
 
@@ -336,4 +381,41 @@ func TestStoredCursorSurvivesRoundTripThroughJSON(t *testing.T) {
 	if !found || reason != "" || state.WatermarkAt == nil || state.CursorValue != first.update.CursorValue {
 		t.Fatalf("state=%+v found=%v reason=%q, want the emitted cursor read back whole", state, found, reason)
 	}
+}
+
+// degradedCompleteClient wraps probeClient and marks a collection degraded
+// without metadata warnings, producing a degraded ResultComplete.
+type degradedCompleteClient struct {
+	*probeClient
+}
+
+func (c degradedCompleteClient) CollectWorkItemEvidence(
+	ctx context.Context,
+	target TargetConfig,
+	window CollectionWindow,
+) (CollectionResult, error) {
+	collected, err := c.HTTPClient.CollectWorkItemEvidence(ctx, target, window)
+	if err != nil {
+		return collected, err
+	}
+	collected.SearchTruncated = true
+	collected.Stats.PartialFailures = 1
+	return collected, nil
+}
+
+func TestConsecutivePartialAfterSentinelNeverEmitsUnchanged(t *testing.T) {
+	t.Parallel()
+
+	first := runCursor(t, "basic", baseTime(), nil, nil, nil)
+	stored1 := advanceHostCursor(t, nil, first.update)
+	second := runCursor(t, "degraded", baseTime().Add(time.Hour), stored1, &probeClient{updated: true}, nil)
+	assertUnconfirmedSentinel(t, second.update)
+	stored2 := advanceHostCursor(t, stored1, second.update)
+
+	third := runCursor(t, "degraded", baseTime().Add(2*time.Hour), stored2, &probeClient{updated: false}, nil)
+	if third.probe.calls != 0 || third.result.State != sdk.ResultPartial {
+		t.Fatalf("claim 3 State=%q probe=%d, want partial with no probe", third.result.State, third.probe.calls)
+	}
+	assertUnconfirmedSentinel(t, third.update)
+	mustLogDecision(t, third.logs, scopecursor.DecisionAdvanced, reasonDegraded)
 }

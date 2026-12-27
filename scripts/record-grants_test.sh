@@ -49,4 +49,29 @@ if [[ "${line_count}" -eq 0 ]]; then
   exit 1
 fi
 
-echo "PASS: all ${line_count} record-grants.sh calls match exact --version ${manifest_version}"
+grant_file="${repo_root}/grant.example.json"
+grant_versions="$(awk -v want="\"${manifest_version}\"" '
+  /"version"[[:space:]]*:/ {
+    val = $2
+    gsub(/,$/, "", val)
+    count++
+    if (val != want) {
+      bad++
+    }
+  }
+  END {
+    if (count == 0) {
+      print "missing"
+    } else if (bad > 0) {
+      print "mismatch"
+    } else {
+      print count
+    }
+  }
+' "${grant_file}")"
+if [[ "${grant_versions}" == "missing" || "${grant_versions}" == "mismatch" ]]; then
+  echo "FAIL: grant.example.json does not contain \"version\": \"${manifest_version}\" on every entry (${grant_versions})" >&2
+  exit 1
+fi
+
+echo "PASS: all ${line_count} record-grants.sh calls and ${grant_versions} grant.example.json entries match exact version ${manifest_version}"

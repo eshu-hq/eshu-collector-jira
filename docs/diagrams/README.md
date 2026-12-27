@@ -40,7 +40,7 @@ sequenceDiagram
   C->>J: bounded reads for issues, history, links, site details
   J-->>C: responses
   C->>C: redact, build facts, check budgets
-  C-->>H: one result on stdout, with a cursor update or hold
+  C-->>H: one result on stdout, with a cursor update or unconfirmed sentinel
   H->>H: validate and commit, or record the failure class
 ```
 
@@ -50,5 +50,6 @@ still matches and the last full run was under six hours ago, it asks
 Jira for one issue updated since then and, if there is none, returns
 `unchanged` without reading anything else. Otherwise it reads Jira
 within its limits, redacts and builds facts, and returns one result
-with a cursor update (or a hold when the run was partial). The host
+with a cursor update (or the `jira-unconfirmed` sentinel when the run was
+partial or degraded). The host
 then validates and commits it, or records why it failed.

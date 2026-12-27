@@ -97,7 +97,10 @@ claim. The collector uses it to skip work when nothing changed. It adds no
 setting: the cursor is tied to the settings above, so editing `jql`, a limit,
 `updated_lookback`, or the dev-status options starts the scope over with a
 full collection. Credentials are never part of that check, so rotating a token
-does not. The behavior, its limits, and the six-hour full-reconcile cap are in
+does not. Any committed partial or degraded run advances the cursor to the
+`jira-unconfirmed` sentinel (clearing the watermark and metadata) so the next
+claim runs a full collection; `retryable` and `terminal` runs never emit a
+cursor. The behavior, its limits, and the six-hour full-reconcile cap are in
 [change detection](change-detection.md).
 
 ## Switching from the built-in collector without re-keying everything

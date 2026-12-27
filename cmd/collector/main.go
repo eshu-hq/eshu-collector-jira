@@ -85,13 +85,19 @@ func runClaim(
 }
 
 // writeResult encodes the claim result with its optional host scope cursor.
-// A cursor that fails wire validation is dropped, never sent: the host would
-// reject the whole result, and a good result must not be lost to a bad
-// cursor. Dropping it only costs the next claim a full collection.
+// A cursor that fails wire validation is never sent as-is: the host would
+// reject the whole result. On a committed complete or partial result, it is
+// replaced with the unconfirmed sentinel so the host clears any stale
+// watermark and forces a full collection on the next claim; on unchanged,
+// retryable, or terminal results, it is dropped.
 func writeResult(stdout io.Writer, stderr io.Writer, result sdk.Result, update *scopecursor.Update) error {
 	if err := scopecursor.ValidateUpdate(update); err != nil {
-		update = nil
 		scopecursor.LogDecision(stderr, scopecursor.DecisionIgnoredInvalid, scopecursor.InvalidReasonBoundsExceeded)
+		if result.State == sdk.ResultComplete || result.State == sdk.ResultPartial {
+			update = collector.UnconfirmedCursorUpdate()
+		} else {
+			update = nil
+		}
 	}
 	if err := scopecursor.Encode(stdout, result, update); err != nil {
 		return fmt.Errorf("write result: %w", err)

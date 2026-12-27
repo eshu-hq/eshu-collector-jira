@@ -31,24 +31,31 @@ const (
 	// watermark is stored, so an issue whose update was still being indexed
 	// when the probe ran is queried again on the next claim.
 	WatermarkOverlap = 5 * time.Minute
+	// UnconfirmedCursorValue is the sentinel cursor_value emitted on any
+	// committed partial or degraded collection (and when building a clean
+	// cursor fails wire validation). Writing it with hold=false and empty
+	// watermark_at/metadata clears the stored watermark and metadata in the
+	// host cursor table, forcing the next claim to run a full collection.
+	UnconfirmedCursorValue = "jira-unconfirmed"
 )
 
 // Closed reason tokens for the scope_cursor diagnostic line.
 const (
-	reasonNoCursor        = "no_cursor"
-	reasonGuardMismatch   = "guard_mismatch"
-	reasonNoWatermark     = "no_watermark"
-	reasonFutureWatermark = "future_watermark"
-	reasonFutureFullAt    = "future_full_at"
-	reasonNoProber        = "no_prober"
-	reasonProbeFailed     = "probe_failed"
-	reasonUpdated         = "updated_since_watermark"
-	reasonDigestChanged   = "digest_changed"
-	reasonProbeUnchanged  = "probe_no_updates"
-	reasonDigestUnchanged = "digest_unchanged"
-	reasonBackstop        = "full_reconcile_due"
-	reasonDegraded        = "degraded_collection"
-	reasonNoDigest        = "digest_unavailable"
+	reasonNoCursor          = "no_cursor"
+	reasonUnconfirmedCursor = "unconfirmed_cursor"
+	reasonGuardMismatch     = "guard_mismatch"
+	reasonNoWatermark       = "no_watermark"
+	reasonFutureWatermark   = "future_watermark"
+	reasonFutureFullAt      = "future_full_at"
+	reasonNoProber          = "no_prober"
+	reasonProbeFailed       = "probe_failed"
+	reasonUpdated           = "updated_since_watermark"
+	reasonDigestChanged     = "digest_changed"
+	reasonProbeUnchanged    = "probe_no_updates"
+	reasonDigestUnchanged   = "digest_unchanged"
+	reasonBackstop          = "full_reconcile_due"
+	reasonDegraded          = "degraded_collection"
+	reasonNoDigest          = "digest_unavailable"
 )
 
 // cursorPlan is the per-claim cursor decision made before any Jira call.
@@ -85,6 +92,10 @@ func planCursor(state scopecursor.State, have bool, settings Settings, started t
 	switch {
 	case !have:
 		plan.reason = reasonNoCursor
+	case state.CursorValue == UnconfirmedCursorValue:
+		// A stored unconfirmed sentinel came from a partial or degraded commit
+		// and must never enable the JQL probe or match as unchanged.
+		plan.reason = reasonUnconfirmedCursor
 	case !scopecursor.GuardMatch(state, plan.configFP, DigestVersion):
 		plan.reason = reasonGuardMismatch
 	case state.CursorValue == "" || state.WatermarkAt == nil:
@@ -157,6 +168,15 @@ func unchangedResult(claim sdk.Claim, observedAt time.Time, hint string, latency
 	}
 }
 
+// UnconfirmedCursorUpdate returns the explicit unconfirmed sentinel advance
+// emitted on any committed partial or degraded collection (and on an invalid
+// cursor build). Omitting watermark_at, etag, serial, and metadata with
+// hold=false clears the host's stored watermark and metadata so the next claim
+// skips the JQL probe and runs a full collection.
+func UnconfirmedCursorUpdate() *scopecursor.Update {
+	return &scopecursor.Update{CursorValue: UnconfirmedCursorValue}
+}
+
 // finishCursor turns a finished full collection into the cursor outcome. It
 // returns the result to send (possibly rewritten to unchanged) and the cursor
 // update, nil when none may be emitted. It also names the diagnostic decision.
@@ -168,22 +188,30 @@ func (p cursorPlan) finishCursor(
 	switch result.State {
 	case sdk.ResultComplete:
 	case sdk.ResultPartial:
-		return result, scopecursor.Hold(), scopecursor.DecisionHeld, reasonDegraded
+		return result, UnconfirmedCursorUpdate(), scopecursor.DecisionAdvanced, reasonDegraded
 	default:
 		return result, nil, "", ""
 	}
 	hint := result.Generation.FreshnessHint
 	switch {
 	case collectionDegraded(collected):
-		return result, scopecursor.Hold(), scopecursor.DecisionHeld, reasonDegraded
-	case hint == "":
-		return result, scopecursor.Hold(), scopecursor.DecisionHeld, reasonNoDigest
+		return result, UnconfirmedCursorUpdate(), scopecursor.DecisionAdvanced, reasonDegraded
+	case hint == "" || hint == UnconfirmedCursorValue:
+		return result, UnconfirmedCursorUpdate(), scopecursor.DecisionAdvanced, reasonNoDigest
 	case p.reusable && hint == p.state.CursorValue:
 		// The full collection reproduced the stored digest and the age cap
 		// has not expired, so the host has nothing new to commit. The scan
 		// was authoritative, so the watermark may advance.
-		return unchangedResult(result.Claim, p.started, hint, latency), p.keepUpdate(p.watermark()),
+		update := p.keepUpdate(p.watermark())
+		if err := scopecursor.ValidateUpdate(update); err != nil {
+			return result, UnconfirmedCursorUpdate(), scopecursor.DecisionIgnoredInvalid, scopecursor.InvalidReasonBoundsExceeded
+		}
+		return unchangedResult(result.Claim, p.started, hint, latency), update,
 			scopecursor.DecisionUnchanged, reasonDigestUnchanged
+	}
+	update := p.fullUpdate(hint)
+	if err := scopecursor.ValidateUpdate(update); err != nil {
+		return result, UnconfirmedCursorUpdate(), scopecursor.DecisionIgnoredInvalid, scopecursor.InvalidReasonBoundsExceeded
 	}
 	decision, reason := p.decision, p.reason
 	if p.reusable {
@@ -195,7 +223,7 @@ func (p cursorPlan) finishCursor(
 			reason = reasonUpdated
 		}
 	}
-	return result, p.fullUpdate(hint), decision, reason
+	return result, update, decision, reason
 }
 
 // collectionDegraded reports a collection that returned data but not all of

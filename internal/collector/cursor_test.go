@@ -85,6 +85,56 @@ func runCursor(
 	return cursorRun{result: result, update: update, probe: probe, transport: transport, logs: logs.String()}
 }
 
+// advanceHostCursor applies an emitted cursor update to the previous stored
+// cursor the way Postgres CompareAndAdvanceCursorQuery does: a nil or hold
+// update leaves the previous cursor untouched; any non-hold update replaces
+// cursor_value, watermark_at, and metadata wholesale (clearing omitted fields).
+func advanceHostCursor(t *testing.T, prev map[string]any, update *scopecursor.Update) map[string]any {
+	t.Helper()
+	if update == nil || update.Hold {
+		return prev
+	}
+	casVersion := float64(1)
+	if prev != nil {
+		if v, ok := prev["cas_version"].(float64); ok {
+			casVersion = v + 1
+		}
+	}
+	raw := map[string]any{
+		"cursor_value": update.CursorValue,
+		"cas_version":  casVersion,
+		"updated_at":   "2026-10-01T12:00:00Z",
+	}
+	if update.WatermarkAt != "" {
+		raw["watermark_at"] = update.WatermarkAt
+	}
+	if update.ETag != "" {
+		raw["etag"] = update.ETag
+	}
+	if update.Serial != "" {
+		raw["serial"] = update.Serial
+	}
+	if len(update.Metadata) > 0 {
+		meta := make(map[string]any, len(update.Metadata))
+		for key, value := range update.Metadata {
+			meta[key] = value
+		}
+		raw["metadata"] = meta
+	}
+	return raw
+}
+
+func assertUnconfirmedSentinel(t *testing.T, update *scopecursor.Update) {
+	t.Helper()
+	if update == nil || update.Hold || update.CursorValue != UnconfirmedCursorValue ||
+		update.WatermarkAt != "" || update.ETag != "" || update.Serial != "" || len(update.Metadata) != 0 {
+		t.Fatalf("update = %+v, want bare %q sentinel advance", update, UnconfirmedCursorValue)
+	}
+	if err := scopecursor.ValidateUpdate(update); err != nil {
+		t.Fatalf("ValidateUpdate(sentinel) error = %v", err)
+	}
+}
+
 // hostCursor renders an emitted cursor update the way the host injects it on
 // the next claim.
 func hostCursor(t *testing.T, update *scopecursor.Update) map[string]any {
@@ -92,18 +142,7 @@ func hostCursor(t *testing.T, update *scopecursor.Update) map[string]any {
 	if update == nil {
 		t.Fatal("no cursor update to store")
 	}
-	raw := map[string]any{
-		"cursor_value": update.CursorValue,
-		"watermark_at": update.WatermarkAt,
-		"cas_version":  float64(1),
-		"updated_at":   "2026-10-01T12:00:00Z",
-	}
-	meta := map[string]any{}
-	for key, value := range update.Metadata {
-		meta[key] = value
-	}
-	raw["metadata"] = meta
-	return raw
+	return advanceHostCursor(t, nil, update)
 }
 
 func baseTime() time.Time { return time.Date(2026, time.October, 1, 12, 3, 42, 0, time.UTC) }
@@ -344,4 +383,94 @@ func retitleFirstIssue(t *testing.T, scenario *replayScenario) {
 	}
 	entry.Body = encoded
 	scenario.Responses[key] = entry
+}
+
+func TestCleanPartialCleanSkipsProbeAndCommitsFull(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]struct {
+		runSecond func(t *testing.T, stored map[string]any, at time.Time) cursorRun
+		wantState sdk.ResultState
+	}{
+		"partial metadata warning": {
+			wantState: sdk.ResultPartial,
+			runSecond: func(t *testing.T, stored map[string]any, at time.Time) cursorRun {
+				return runCursor(t, "degraded", at, stored, &probeClient{updated: true}, nil)
+			},
+		},
+		"partial result budget trim": {
+			wantState: sdk.ResultPartial,
+			runSecond: func(t *testing.T, stored map[string]any, at time.Time) cursorRun {
+				return runCursor(t, "basic", at, stored, &probeClient{updated: true}, func(_ *replayScenario, r *Request) {
+					r.Config["limits"] = map[string]any{"maxResultBytes": 8000}
+				})
+			},
+		},
+		"degraded complete search truncated": {
+			wantState: sdk.ResultComplete,
+			runSecond: func(t *testing.T, stored map[string]any, at time.Time) cursorRun {
+				scenario := loadScenario(t, "basic")
+				scenario.Now = at
+				req := scenario.requestFor()
+				req.Claim.Deadline = at.Add(time.Hour)
+				req.Config[scopecursor.HostConfigKey] = stored
+				handler, transport, logs := scenario.handlerFor()
+				probe := &probeClient{updated: true}
+				handler.NewClient = func(target TargetConfig) (EvidenceClient, error) {
+					client, err := NewHTTPClient(HTTPClientConfig{
+						BaseURL: target.BaseURL, Email: target.Email, Token: target.Token, Client: transport.client(),
+					})
+					probe.HTTPClient = client
+					return degradedCompleteClient{probeClient: probe}, err
+				}
+				res, upd := handler.HandleWithCursor(t.Context(), req)
+				return cursorRun{result: res, update: upd, probe: probe, transport: transport, logs: logs.String()}
+			},
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			t1 := baseTime()
+			first := runCursor(t, "basic", t1, nil, nil, nil)
+			if first.result.State != sdk.ResultComplete || len(first.result.Facts) == 0 {
+				t.Fatalf("claim 1 State=%q facts=%d", first.result.State, len(first.result.Facts))
+			}
+			stored1 := advanceHostCursor(t, nil, first.update)
+
+			// Claim 2 commits a partial or degraded generation and must clear the
+			// stored watermark via the unconfirmed sentinel rather than Hold().
+			second := tc.runSecond(t, stored1, t1.Add(time.Hour))
+			if second.result.State != tc.wantState {
+				t.Fatalf("claim 2 State=%q, want %q", second.result.State, tc.wantState)
+			}
+			if second.result.Generation.FreshnessHint == first.result.Generation.FreshnessHint {
+				t.Fatal("claim 2 copied stale clean digest into generation.freshness_hint")
+			}
+			assertUnconfirmedSentinel(t, second.update)
+			mustLogDecision(t, second.logs, scopecursor.DecisionAdvanced, reasonDegraded)
+			stored2 := advanceHostCursor(t, stored1, second.update)
+
+			// Claim 3 returns clean(A) with an idle probe. It must skip the JQL
+			// probe, commit A in full, and never emit ResultUnchanged.
+			third := runCursor(t, "basic", t1.Add(2*time.Hour), stored2, &probeClient{updated: false}, nil)
+			if third.probe.calls != 0 {
+				t.Fatalf("claim 3 probe calls = %d, want 0 after unconfirmed sentinel", third.probe.calls)
+			}
+			if third.result.State != sdk.ResultComplete {
+				t.Fatalf("claim 3 State = %q, want complete (never unchanged)", third.result.State)
+			}
+			if len(third.result.Facts) != len(first.result.Facts) {
+				t.Fatalf("claim 3 facts = %d, want full %d", len(third.result.Facts), len(first.result.Facts))
+			}
+			if third.result.Generation.FreshnessHint != first.result.Generation.FreshnessHint {
+				t.Fatalf("claim 3 freshness_hint = %q, want %q", third.result.Generation.FreshnessHint, first.result.Generation.FreshnessHint)
+			}
+			if third.update == nil || third.update.Hold || third.update.CursorValue != first.result.Generation.FreshnessHint || third.update.WatermarkAt == "" {
+				t.Fatalf("claim 3 update = %+v, want restored clean cursor", third.update)
+			}
+			mustLogDecision(t, third.logs, scopecursor.DecisionMiss, reasonUnconfirmedCursor)
+		})
+	}
 }
