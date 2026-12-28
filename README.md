@@ -33,7 +33,7 @@ on a schedule Eshu controls.
 Skip it if you want to change anything in Jira, read more than one site
 from one setup (just run one setup per site), or use it as a general
 Jira API tool. It reads only what the fact list in
-[how it works](docs/concepts/README.md) covers, and that's it.
+[facts](docs/reference/facts.md) covers, and that's it.
 
 ## How Eshu runs it
 
@@ -98,7 +98,9 @@ or admin-mutation permission is ever needed.
 Classic Atlassian API tokens (`Basic` auth with `email_env` and
 `token_env`) inherit the service account's Jira project permissions. If
 you supply a scoped or bearer token (`token_env` without `email_env`),
-grant read-only Jira scopes only, never `write:*` or `manage:*` scopes.
+grant read-only Jira scopes only (`read:jira-work`, `read:jira-user`,
+`read:project:jira`, `read:issue-details:jira`, and `read:dev-info:jira`
+when `include_dev_status` is enabled) — never `write:*` or `manage:*` scopes.
 See the
 [configuration reference](docs/reference/configuration.md#jira-cloud-authentication)
 for credential environment variable rules.
@@ -107,17 +109,14 @@ for credential environment variable rules.
 
 | Page | What's in it |
 | --- | --- |
-| [Documentation](docs/README.md) | Start here: the whole docs tree in one index |
 | [Getting started](docs/getting-started/README.md) | The fastest honest path to a first successful claim |
-| [Concepts](docs/concepts/README.md) | What it does, the facts story, identity and grants, and what it never does |
+| [Architecture](docs/architecture/README.md) | Claim lifecycle, auth flow, identity, grants, and boundaries |
 | [Configuration](docs/reference/configuration.md) | Every setting, credentials, limits, and identity on a switch |
 | [Facts](docs/reference/facts.md) | The fact kinds, schemas, and confidence, mirroring the manifest |
 | [Change detection](docs/reference/change-detection.md) | How a claim ends `unchanged`, the JQL probe, and the six-hour full reconcile |
 | [Seed and enable](docs/guides/seed-and-enable.md) | Install the image into a component folder and enable an activation |
-| [Operate](docs/guides/operate.md) | Host signals, failure classes, and day-to-day checks |
-| [Troubleshoot](docs/guides/troubleshoot.md) | Diagnose failing claims from their failure class |
+| [Operate](docs/guides/operate.md) | Host signals, failure classes, troubleshooting, and day-to-day checks |
 | [Release](docs/guides/release.md) | Build, test, tag, and verify a published image |
-| [Diagrams](docs/diagrams/README.md) | Every diagram, each with a text version |
 | [Example config](config.example.yaml) | A full activation config you can copy and adapt |
 | [Manifest](manifest.yaml) | Component identity, fact list, and the core version range |
 | [Grant requests](grant.example.json) | The nine producer grants this component asks core for |

@@ -26,6 +26,6 @@ component.
 Every kind above belongs to Eshu core, so the host won't accept it
 without a producer grant. The nine requests live in
 [grant.example.json](../../grant.example.json); see
-[concepts](../concepts/README.md) for how grants and identity work,
+[architecture](../architecture/README.md#identity-grants-and-boundaries) for how grants and identity work,
 and [seed and enable](../guides/seed-and-enable.md) for recording
 them.

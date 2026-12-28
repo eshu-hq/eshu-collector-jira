@@ -89,7 +89,7 @@ tests, not in production dashboards.
 
 ## Core version
 
-This behavior needs an Eshu core that strictly decodes the cursor wire object
-(eshu-hq/eshu#13386). The manifest pins `compatibleCore` to
+This behavior needs an Eshu core that strictly decodes the cursor wire object.
+The manifest pins `compatibleCore` to
 `>=0.1.1 <0.2.0`: the earlier `v0.1.0` core is refused, and a `dev` build and
 `v0.1.1` or later are accepted.

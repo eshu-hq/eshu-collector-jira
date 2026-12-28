@@ -13,7 +13,7 @@ import (
 
 // jiraStatusErrorWithOperation maps the endpoint to its token before
 // delegating, so the archived-issue sentinel carries the token into
-// classification (#8258 P2: a bare ErrArchivedIssue otherwise records the
+// classification (a bare ErrArchivedIssue otherwise records the
 // stage fallback). Non-archived errors pass through untouched for the shared
 // stamping path.
 func jiraStatusErrorWithOperation(response *http.Response, operation string) error {
@@ -34,7 +34,7 @@ func jiraStatusErrorWithOperation(response *http.Response, operation string) err
 }
 
 // jiraOperationForEndpoint maps a Jira REST endpoint to its bounded failure
-// operation token (#8258). Per-issue paths carry the issue key, so the token
+// operation token. Per-issue paths carry the issue key, so the token
 // is matched by prefix and suffix and never derived from the raw path: an
 // unknown endpoint keeps a blank token and claim handling falls back to its
 // stage operation.

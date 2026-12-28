@@ -40,7 +40,7 @@ scheduled scan failure files (or updates) the weekly findings issue.
 ## Coverage floor
 
 The `race` lane fails below `COVERAGE_FLOOR` in `ci.yml`. The floor is 90,
-already at the epic's 90% target, and may only rise. Never lower it,
+at the 90% target, and may only rise. Never lower it,
 exclude packages silently, or delete assertions to move the number.
 
 ## Fixture-only CI

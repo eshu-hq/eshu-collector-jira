@@ -106,9 +106,7 @@ freshness hint. These differ by design or are not comparable:
    the handler does it first. The golden is compared after the same collapse.
 3. **Result state.** A claim whose metadata includes warning facts returns
    `partial` (the host commits it like `complete` and records the state).
-4. **Trusted deletion.** `allow_empty_successor` cannot be honored: SDK
-   v0.2.0's `Generation` has no `trusted_deletion` field. The config key is
-   rejected when true (terminal `unsupported_option`) instead of silently ignored.
+4. **Trusted deletion.** `allow_empty_successor: true` is currently rejected with terminal `unsupported_option` (carried over from when the repo pinned SDK `v0.2.0`; `go.mod` now pins SDK `v0.3.0`, whose `Generation` exposes `trusted_deletion`, though wiring it requires updating `config.go` and its tests).
 5. **Response size cap.** A provider response body over 32 MiB fails the claim
    as `terminal` (class `terminal`, no facts). The in-tree helper reads without
    a bound. Terminal, not retryable: the size follows from the request, so a
@@ -121,20 +119,19 @@ freshness hint. These differ by design or are not comparable:
    config rejection reason, the HTTP status, and the collection counters go to
    one JSON line on stderr. The SDK status has no field for them, and the
    host's process runner keeps stderr only as a byte count, so an operator does
-   not see that line. On eshu `main` since eshu-hq/eshu#9008 (a release
-   carries it once one is cut after that change), the worker sets a status
+   not see that line. On current Eshu `main`, the worker sets a status
    recorder, so source latency, fact count, and `retry_after_seconds` reach the
    host's metrics and log line. The in-tree
    fetch span and counters have no equivalent, and the manifest's
-   `metricsPrefix` is declared but nothing emits it. See the README section
-   "Operator signals".
+   `metricsPrefix` is declared but nothing emits it. See
+   [operate](../docs/guides/operate.md) and
+   [change detection](../docs/reference/change-detection.md#operator-signals).
 9. **Claim deadline.** The in-tree worker owned its lease; here the host
    kills the process at the initial lease expiry. The handler stops starting
    provider calls at the deadline minus min(2s, 5% of the time left) and ends
    `retryable` with `claim_deadline_exceeded` and no facts (never `partial`).
 10. **Retry guidance.** A retryable result must carry `retry_after_seconds`
-   (the worker honors it on eshu `main` since eshu-hq/eshu#9008, capped at one
-   hour); a
+   (capped at one hour by the worker); a
    missing provider `Retry-After` becomes 60 s for rate limits and 30 s
    otherwise, and provider values are capped at 24 h.
 11. **Changelog page cap.** The changelog walk for one issue stops after 100
@@ -147,6 +144,12 @@ freshness hint. These differ by design or are not comparable:
     error never quotes the URL (it can carry a credential). In-tree accepts any
     scheme with a host and quotes the parse error. A plain `http` base URL sends
     the Basic or Bearer credential in clear text; use `https`.
-13. **No `unchanged` result.** The collector never returns `unchanged`: the host
-    sends no previous digest, so duplicate detection rides on
-    `generation.freshness_hint`.
+13. **Scope-cursor `unchanged` result.** When the host supplies a valid
+    `config.host_scope_cursor` from a prior clean run and the six-hour full
+    reconcile is not yet due, the collector runs a one-issue JQL probe and
+    returns `unchanged` (zero facts) when nothing updated — or when a full
+    collection hashes to the stored digest. Partial and degraded runs advance
+    the cursor to `jira-unconfirmed` instead. Without a usable cursor, the
+    collector runs a full collection and duplicate detection rides on
+    `generation.freshness_hint`. See
+    [change detection](../docs/reference/change-detection.md).
