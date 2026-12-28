@@ -58,8 +58,8 @@ a credential before any Jira call is made.
    the worker lease at least 5 minutes or you'll meet
    `claim_deadline_exceeded` first.
 
-Where to go next: [concepts](../concepts/README.md) for the mental
-model, the [configuration reference](../reference/configuration.md)
+Where to go next: [architecture](../architecture/README.md) for the mental
+model and diagrams, the [configuration reference](../reference/configuration.md)
 for every setting, [facts](../reference/facts.md) for what comes out,
-and [troubleshoot](../guides/troubleshoot.md) when the first claim
+and [operate](../guides/operate.md#troubleshooting) when the first claim
 doesn't land.

@@ -2,7 +2,8 @@
 
 What you'll actually see once claims are running, and what every
 ending means. Run states (`complete`, `partial`, `retryable`,
-`terminal`) are explained in [concepts](../concepts/README.md).
+`terminal`, `unchanged`) are explained in
+[architecture](../architecture/README.md).
 
 ## What you'll actually see
 
@@ -66,3 +67,15 @@ A couple of shared helpers define `auth_denied` and `not_found` as
 generic fallbacks, but Jira's own status policy maps those statuses
 to `permission_hidden` and `deleted` instead, so they're not what a
 Jira claim reports.
+
+## Troubleshooting
+
+If a config was rejected and the host only shows you `invalid_config`,
+run the binary locally with that config and a recorded request. The
+stderr line names the failed step locally, while the host records only
+the class. If you keep hitting `claim_deadline_exceeded` on a big
+site, check the worker lease first (see
+[configuration](../reference/configuration.md)); a 60-second default is rarely
+enough there. If results keep failing with `result_budget_exceeded`,
+raise `process.stdout_limit_bytes` and `limits.maxResultBytes`
+together rather than one at a time.

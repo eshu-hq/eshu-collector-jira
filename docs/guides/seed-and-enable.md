@@ -29,7 +29,7 @@ The host refuses this component's facts without a producer grant for
 each kind. The nine requests are in
 [grant.example.json](../../grant.example.json), tied to `dev.eshu.collector.jira`
 and its manifest version. Record them before you enable (see
-[concepts](../concepts/README.md) for why grants exist), enable one
+[architecture](../architecture/README.md#identity-grants-and-boundaries) for why grants exist), enable one
 activation per scope from your copy of
 [config.example.yaml](../../config.example.yaml), then let Eshu run a
 first claim and check it with [operate](operate.md).

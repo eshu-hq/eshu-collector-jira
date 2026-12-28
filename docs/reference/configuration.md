@@ -2,7 +2,7 @@
 
 Start from the copyable [example config](../../config.example.yaml); component identity lives in the [manifest](../../manifest.yaml). For the facts these settings produce, see [facts](facts.md).
 
-Start from `config.example.yaml` and copy it. The file has three parts:
+The file has three parts:
 `host` names the job identity Eshu plans, `process` says how Eshu
 starts the binary, and `config` holds this collector's own settings.
 Unknown keys are rejected, and the error won't name the bad key (the
