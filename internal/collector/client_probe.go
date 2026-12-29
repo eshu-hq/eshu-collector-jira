@@ -53,7 +53,7 @@ func (c HTTPClient) ProbeUpdatedSince(ctx context.Context, target TargetConfig, 
 		Fields:     []string{"updated"},
 	}
 	var response searchResponse
-	if err := c.doJSON(ctx, http.MethodPost, jiraSearchEndpoint, nil, body, &response); err != nil {
+	if err := c.doJSONWithOperation(ctx, http.MethodPost, jiraSearchEndpoint, "probe_updated", nil, body, &response); err != nil {
 		return false, err
 	}
 	if len(response.Issues) > 0 {

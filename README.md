@@ -113,6 +113,7 @@ for credential environment variable rules.
 | [Architecture](docs/architecture/README.md) | Claim lifecycle, auth flow, identity, grants, and boundaries |
 | [Configuration](docs/reference/configuration.md) | Every setting, credentials, limits, and identity on a switch |
 | [Facts](docs/reference/facts.md) | The fact kinds, schemas, and confidence, mirroring the manifest |
+| [Telemetry](docs/reference/telemetry.md) | OTEL bootstrap, `eshu_dp_jira_collector_*` metrics, spans, canonical stderr logs, and privacy bounds |
 | [Change detection](docs/reference/change-detection.md) | How a claim ends `unchanged`, the JQL probe, and the six-hour full reconcile |
 | [Seed and enable](docs/guides/seed-and-enable.md) | Install the image into a component folder and enable an activation |
 | [Operate](docs/guides/operate.md) | Host signals, failure classes, troubleshooting, and day-to-day checks |
@@ -128,8 +129,10 @@ for credential environment variable rules.
 These are neighbours, not extra build dependencies beyond what's pinned
 in `go.mod` (see [configuration](docs/reference/configuration.md) for the exact
 pins). The SDK modules this build uses are
-`github.com/eshu-hq/eshu-sdk/collector` (`v0.3.0`) and
-`github.com/eshu-hq/eshu-sdk/factschema` (`v0.2.0`).
+`github.com/eshu-hq/eshu-sdk/collector` (`v0.5.0`),
+`github.com/eshu-hq/eshu-sdk/factschema` (`v0.2.0`),
+`github.com/eshu-hq/eshu-sdk/otel` (`v0.1.0`), and
+`github.com/eshu-hq/eshu-sdk/runtimecontract` (`v0.5.0`).
 
 - [Eshu core](https://github.com/eshu-hq/eshu) runs this collector.
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) holds the published collector

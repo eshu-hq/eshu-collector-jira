@@ -17,8 +17,8 @@ const (
 	// not name one. Hosted claims carry the activation's source system.
 	SourceSystem = "jira"
 	// MetricsPrefix is the component-owned metric prefix the manifest declares.
-	// Nothing in this repository emits a metric under it yet; see the README
-	// section "Operator signals".
+	// Live bounded OTEL metrics emitted into collector.Result.Telemetry carry
+	// this prefix (see docs/reference/telemetry.md).
 	MetricsPrefix = "eshu_dp_jira_collector_"
 	// ProviderJiraCloud selects Jira Cloud REST API collection.
 	ProviderJiraCloud = "jira_cloud"

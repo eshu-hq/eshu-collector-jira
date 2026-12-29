@@ -7,12 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"strings"
+	"log/slog"
 	"time"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
 )
@@ -43,11 +44,17 @@ type Handler struct {
 	Now func() time.Time
 	// NewClient builds the evidence client; nil selects the HTTP client.
 	NewClient ClientFactory
-	// Log receives one bounded JSON diagnostic line per claim; nil discards
-	// it. The binary points it at stderr, which the extension host's process
-	// runner does not surface (it keeps only a byte count), so the line helps
-	// a local run and a test, not an operator in production.
+	// Log receives one bounded JSON diagnostic line per claim when Logger is
+	// nil; nil discards it. Prefer Logger for canonical trace-correlated JSON
+	// output on stderr.
 	Log io.Writer
+	// Logger receives canonical trace-correlated JSON logs on stderr when set
+	// (wired from eshu-sdk/otel.BootstrapCollector in cmd/collector).
+	Logger *slog.Logger
+	// Meter records bounded eshu_dp_jira_collector_* OTEL metrics when set.
+	Meter metric.Meter
+	// Tracer emits bracketed jira.observe and jira.fetch spans when set.
+	Tracer trace.Tracer
 }
 
 func (h Handler) now() time.Time {
@@ -64,11 +71,15 @@ func (h Handler) getenv(key string) string {
 	return ""
 }
 
-func (h Handler) newClient(target TargetConfig) (EvidenceClient, error) {
+func (h Handler) newClient(target TargetConfig, metrics *claimMetrics) (EvidenceClient, error) {
 	if h.NewClient != nil {
 		return h.NewClient(target)
 	}
-	return NewHTTPClient(HTTPClientConfig{BaseURL: target.BaseURL, Email: target.Email, Token: target.Token})
+	cfg := HTTPClientConfig{BaseURL: target.BaseURL, Email: target.Email, Token: target.Token}
+	if metrics != nil {
+		cfg.OnRequest = metrics.recordAPIRequest
+	}
+	return NewHTTPClient(cfg)
 }
 
 // Handle collects the Jira site named by the claim and returns the SDK result
@@ -87,37 +98,56 @@ func (h Handler) Handle(ctx context.Context, request Request) sdk.Result {
 func (h Handler) HandleWithCursor(ctx context.Context, request Request) (sdk.Result, *scopecursor.Update) {
 	started := h.now()
 	claim := request.Claim
+	metrics := newClaimMetrics(h.Meter)
+	obsCtx, observeSpan := startObserveSpan(ctx, h.Tracer, claim.Attempt)
+
+	finish := func(result sdk.Result, update *scopecursor.Update, failureClass string, decision scopecursor.Decision) (sdk.Result, *scopecursor.Update) {
+		metricCtx := context.WithoutCancel(obsCtx)
+		encodedSize := -1
+		if metrics != nil {
+			if encoded, err := json.Marshal(result); err == nil {
+				encodedSize = len(encoded)
+			}
+			metrics.recordClaim(metricCtx, result.State, failureClass, h.now().Sub(started), encodedSize)
+		}
+		finishObserveSpan(observeSpan, result, failureClass, decision)
+		return result, update
+	}
+
 	cursorState, haveCursor, config, cursorReason := scopecursor.ExtractFromConfig(request.Config)
 	if cursorReason != "" {
 		// A malformed injected cursor is a miss, never a failure: the claim
 		// runs a full collection. The reason is a closed token, never the
 		// value.
-		scopecursor.LogDecision(h.Log, scopecursor.DecisionIgnoredInvalid, cursorReason)
+		LogCursorDecision(obsCtx, h.Logger, h.Log, scopecursor.DecisionIgnoredInvalid, cursorReason)
+		metrics.recordCursorDecision(context.WithoutCancel(obsCtx), scopecursor.DecisionIgnoredInvalid)
 	}
 	settings, err := ParseSettings(config, claim.Scope.ID, h.getenv)
 	if err != nil {
 		// ConfigError text names config keys only and never quotes a
 		// configured value, so it is safe for the diagnostic log line.
-		h.logConfigFailure(claim, err)
-		return budgetResult(claim, started, configFailureClass(err)), nil
+		h.logConfigFailure(obsCtx, claim, err)
+		class := configFailureClass(err)
+		return finish(budgetResult(claim, started, class), nil, class, "")
 	}
-	runCtx, cancel, ok := claimContext(ctx, claim, started, settings.Limits)
+	runCtx, cancel, ok := claimContext(obsCtx, claim, started, settings.Limits)
 	defer cancel()
 	if !ok {
-		h.logFailure(claim, FailureClaimDeadline, "", 0, CollectionStats{})
-		return failureResult(claim, started, Failure{Class: FailureClaimDeadline}, 0), nil
+		h.logFailure(obsCtx, claim, FailureClaimDeadline, "", 0, CollectionStats{})
+		return finish(failureResult(claim, started, Failure{Class: FailureClaimDeadline}, 0), nil, FailureClaimDeadline, "")
 	}
-	client, err := h.newClient(settings.Target)
+	client, err := h.newClient(settings.Target, metrics)
 	if err != nil {
-		h.logConfigFailure(claim, err)
-		return budgetResult(claim, started, FailureInvalidConfig), nil
+		h.logConfigFailure(obsCtx, claim, err)
+		return finish(budgetResult(claim, started, FailureInvalidConfig), nil, FailureInvalidConfig, "")
 	}
 	plan := planCursor(cursorState, haveCursor, settings, started)
-	if result, update, ok := h.probeUnchanged(runCtx, client, settings, &plan, claim); ok {
-		return result, update
+	if result, update, ok := h.probeUnchanged(runCtx, client, settings, &plan, claim, metrics); ok {
+		return finish(result, update, "", scopecursor.DecisionUnchanged)
 	}
 	window := CollectionWindow{Since: started.Add(-settings.Target.UpdatedLookback), Until: started}
-	collected, err := client.CollectWorkItemEvidence(runCtx, settings.Target, window)
+	fetchCtx, fetchSpan := startFetchSpan(runCtx, h.Tracer, "full")
+	collected, err := client.CollectWorkItemEvidence(fetchCtx, settings.Target, window)
 	if err != nil || stoppedAtClaimDeadline(runCtx) {
 		failure := Failure{}
 		if err != nil {
@@ -134,17 +164,27 @@ func (h Handler) HandleWithCursor(ctx context.Context, request Request) (sdk.Res
 				HTTPStatus: failure.HTTPStatus, Stage: failure.Stage, Stats: failure.Stats,
 			}
 		}
+		finishFetchSpan(fetchSpan, failure.Stats, failure, true)
+		metrics.recordPages(context.WithoutCancel(obsCtx), failure.Stats)
 		latency := h.now().Sub(started)
-		h.logFailure(claim, failure.Class, failure.Operation, failure.HTTPStatus, failure.Stats)
-		return failureResult(claim, started, failure, latency), nil
+		h.logFailure(obsCtx, claim, failure.Class, failure.Operation, failure.HTTPStatus, failure.Stats)
+		return finish(failureResult(claim, started, failure, latency), nil, failure.Class, "")
 	}
 	collected.Stats.StaleWindows += windowStaleness(window, started, settings.Target.UpdatedLookback)
-	result := h.completeResult(claim, settings, collected, started)
+	finishFetchSpan(fetchSpan, collected.Stats, Failure{}, false)
+	metrics.recordPages(context.WithoutCancel(obsCtx), collected.Stats)
+	result, failureClass := h.completeResult(obsCtx, claim, settings, collected, started)
+	if failureClass != "" {
+		return finish(result, nil, failureClass, "")
+	}
 	result, update, decision, reason := plan.finishCursor(result, collected, h.now().Sub(started))
 	if update != nil {
-		scopecursor.LogDecision(h.Log, decision, reason)
+		LogCursorDecision(obsCtx, h.Logger, h.Log, decision, reason)
+		metrics.recordCursorDecision(context.WithoutCancel(obsCtx), decision)
 	}
-	return result, update
+	metrics.recordFacts(context.WithoutCancel(obsCtx), result.Facts)
+	metrics.recordWarnings(context.WithoutCancel(obsCtx), result.Facts)
+	return finish(result, update, "", decision)
 }
 
 // clampedDeadlineTimeout returns how long the collector may work on a claim:
@@ -215,11 +255,12 @@ func windowStaleness(window CollectionWindow, startedAt time.Time, lookback time
 }
 
 func (h Handler) completeResult(
+	ctx context.Context,
 	claim sdk.Claim,
 	settings Settings,
 	collected CollectionResult,
 	started time.Time,
-) sdk.Result {
+) (sdk.Result, string) {
 	observedAt := collected.ObservedAt.UTC()
 	if observedAt.IsZero() {
 		observedAt = started
@@ -234,14 +275,14 @@ func (h Handler) completeResult(
 	}
 	built, err := buildFacts(factCtx, collected)
 	if err != nil {
-		h.logFailure(claim, FailureInvalidEvidence, "", 0, collected.Stats)
-		return budgetResult(claim, started, FailureInvalidEvidence)
+		h.logFailure(ctx, claim, FailureInvalidEvidence, "", 0, collected.Stats)
+		return budgetResult(claim, started, FailureInvalidEvidence), FailureInvalidEvidence
 	}
 	facts := dedupeFacts(built)
 	hint := freshnessHint(collected, facts)
 	if class := checkBudgets(facts, settings.Limits); class != "" {
-		h.logFailure(claim, class, "", 0, collected.Stats)
-		return budgetResult(claim, started, class)
+		h.logFailure(ctx, claim, class, "", 0, collected.Stats)
+		return budgetResult(claim, started, class), class
 	}
 	result := sdk.Result{
 		ProtocolVersion: sdk.ProtocolVersionV1Alpha1,
@@ -266,19 +307,19 @@ func (h Handler) completeResult(
 	}
 	encoded, err := json.Marshal(result)
 	if err != nil {
-		h.logFailure(claim, FailureResultBudget, "", 0, collected.Stats)
-		return budgetResult(claim, started, FailureResultBudget)
+		h.logFailure(ctx, claim, FailureResultBudget, "", 0, collected.Stats)
+		return budgetResult(claim, started, FailureResultBudget), FailureResultBudget
 	}
 	if len(encoded) > settings.Limits.MaxResultBytes {
 		trimmed, ok := trimResultToBudget(factCtx, collected, result, facts, settings.Limits.MaxResultBytes)
 		if !ok {
-			h.logFailure(claim, FailureResultBudget, "", 0, collected.Stats)
-			return budgetResult(claim, started, FailureResultBudget)
+			h.logFailure(ctx, claim, FailureResultBudget, "", 0, collected.Stats)
+			return budgetResult(claim, started, FailureResultBudget), FailureResultBudget
 		}
 		result = trimmed
 	}
-	h.logSuccess(claim, result, collected.Stats)
-	return result
+	h.logSuccess(ctx, claim, result, collected.Stats)
+	return result, ""
 }
 
 // trimResultToBudget trims an oversized fact set to the largest prefix that
@@ -384,34 +425,6 @@ func checkBudgets(facts []sdk.Fact, limits ResourceUse) string {
 	return ""
 }
 
-// logLine is the bounded diagnostic record written to stderr. The host drops
-// it (see Handler.Log), and the worker records only the failure class from the
-// status row, so today it reaches a local run
-// and a test, not an operator. Every field is a counter or a fixed-vocabulary
-// token; none carries a URL, a provider body, or a secret.
-type logLine struct {
-	Event        string          `json:"event"`
-	Outcome      string          `json:"outcome"`
-	ScopeID      string          `json:"scope_id"`
-	GenerationID string          `json:"generation_id"`
-	WorkItemID   string          `json:"work_item_id"`
-	Attempt      int             `json:"attempt"`
-	FailureClass string          `json:"failure_class,omitempty"`
-	Detail       string          `json:"detail,omitempty"`
-	Operation    string          `json:"operation,omitempty"`
-	HTTPStatus   int             `json:"http_status,omitempty"`
-	Facts        int             `json:"facts,omitempty"`
-	Stats        CollectionStats `json:"stats"`
-}
-
-func (h Handler) logFailure(claim sdk.Claim, class string, operation string, status int, stats CollectionStats) {
-	h.emit(logLine{
-		Event: "jira.claim", Outcome: "failure", ScopeID: claim.Scope.ID, GenerationID: claim.GenerationID,
-		WorkItemID: claim.WorkItemID, Attempt: claim.Attempt, FailureClass: class, Operation: operation,
-		HTTPStatus: status, Stats: stats,
-	})
-}
-
 // configFailureClass returns the bounded status class for a rejected config.
 func configFailureClass(err error) string {
 	var configErr ConfigError
@@ -419,38 +432,4 @@ func configFailureClass(err error) string {
 		return configErr.FailureClass()
 	}
 	return FailureInvalidConfig
-}
-
-// logConfigFailure records a rejected configuration with its bounded reason.
-// Only a ConfigError or a client-construction error that never quotes its
-// input carries a detail; anything else logs the class alone.
-func (h Handler) logConfigFailure(claim sdk.Claim, err error) {
-	line := logLine{
-		Event: "jira.claim", Outcome: "failure", ScopeID: claim.Scope.ID, GenerationID: claim.GenerationID,
-		WorkItemID: claim.WorkItemID, Attempt: claim.Attempt, FailureClass: FailureInvalidConfig,
-	}
-	var configErr ConfigError
-	if errors.As(err, &configErr) {
-		line.Detail = configErr.Error()
-		line.FailureClass = configErr.FailureClass()
-	}
-	h.emit(line)
-}
-
-func (h Handler) logSuccess(claim sdk.Claim, result sdk.Result, stats CollectionStats) {
-	h.emit(logLine{
-		Event: "jira.claim", Outcome: string(result.State), ScopeID: claim.Scope.ID, GenerationID: claim.GenerationID,
-		WorkItemID: claim.WorkItemID, Attempt: claim.Attempt, Facts: len(result.Facts), Stats: stats,
-	})
-}
-
-func (h Handler) emit(line logLine) {
-	if h.Log == nil {
-		return
-	}
-	encoded, err := json.Marshal(line)
-	if err != nil {
-		return
-	}
-	_, _ = fmt.Fprintf(h.Log, "%s\n", strings.TrimSpace(string(encoded)))
 }
