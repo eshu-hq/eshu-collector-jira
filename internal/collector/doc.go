@@ -12,12 +12,22 @@
 // REST calls, and emits the nine core work_item.* fact kinds.
 //
 // Boundary: this package imports only the published SDK modules
-// (github.com/eshu-hq/eshu-sdk/collector, github.com/eshu-hq/eshu-sdk/factschema),
-// the standard library, and its own internal helpers. It never imports
-// go/internal, another collector implementation, or any core Postgres, graph,
-// queue, or lease handle; the import-boundary test enforces this. The host,
-// not this package, builds the core fact envelope, validates the result, and
-// owns claims and commits.
+// (github.com/eshu-hq/eshu-sdk/collector, github.com/eshu-hq/eshu-sdk/factschema,
+// github.com/eshu-hq/eshu-sdk/otel, github.com/eshu-hq/eshu-sdk/runtimecontract),
+// OpenTelemetry API/SDK packages, logr, yaml.v3, the standard library, and its
+// own internal helpers. It never imports go/internal, another collector
+// implementation, or any core Postgres, graph, queue, or lease handle; the
+// import-boundary test enforces this. The host, not this package, builds the
+// core fact envelope, validates the result, and owns claims and commits.
+//
+// Telemetry: cmd/collector bootstraps eshu-sdk/otel.BootstrapCollector per
+// claim, extracts host W3C trace context (Request.TraceContext with
+// TRACEPARENT/TRACESTATE env fallback), emits bracketed jira.observe and
+// jira.fetch spans, records bounded eshu_dp_jira_collector_* metrics with
+// closed-set label allowlists and explicit histogram buckets into
+// Result.Telemetry (dropping telemetry with a bounded WARN log if attaching it
+// exceeds MaxResultBytes), and writes canonical trace-correlated JSON logs to
+// stderr only. See docs/reference/telemetry.md.
 //
 // Structural work-item metadata (summaries, project names, priorities, labels,
 // components, fix versions, epics/parents, subtasks, issue links, sprints,

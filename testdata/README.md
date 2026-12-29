@@ -115,16 +115,14 @@ freshness hint. These differ by design or are not comparable:
    search time; in-tree they reach the changelog call with a malformed path.
 7. **Unresolvable configuration** is a terminal result (`invalid_config`);
    in-tree it stops the process at start.
-8. **Failure operation tokens** (`search_issues`, `read_changelog`, ...), the
-   config rejection reason, the HTTP status, and the collection counters go to
-   one JSON line on stderr. The SDK status has no field for them, and the
-   host's process runner keeps stderr only as a byte count, so an operator does
-   not see that line. On current Eshu `main`, the worker sets a status
-   recorder, so source latency, fact count, and `retry_after_seconds` reach the
-   host's metrics and log line. The in-tree
-   fetch span and counters have no equivalent, and the manifest's
-   `metricsPrefix` is declared but nothing emits it. See
-   [operate](../docs/guides/operate.md) and
+8. **Telemetry & diagnostics.** The binary bootstraps
+   `eshu-sdk/otel.BootstrapCollector`, attaching bounded
+   `eshu_dp_jira_collector_*` metrics to `Result.Telemetry`, emitting
+   bracketed `jira.observe` / `jira.fetch` spans, and writing canonical
+   trace-correlated JSON logs on stderr. Replay tests invoke `Handler` directly
+   with `Meter: nil` so checked-in conformance fixtures stay deterministic. See
+   [telemetry](../docs/reference/telemetry.md),
+   [operate](../docs/guides/operate.md), and
    [change detection](../docs/reference/change-detection.md#operator-signals).
 9. **Claim deadline.** The in-tree worker owned its lease; here the host
    kills the process at the initial lease expiry. The handler stops starting

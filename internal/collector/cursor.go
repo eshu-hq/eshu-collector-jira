@@ -298,6 +298,7 @@ func (h Handler) probeUnchanged(
 	settings Settings,
 	plan *cursorPlan,
 	claim sdk.Claim,
+	metrics *claimMetrics,
 ) (sdk.Result, *scopecursor.Update, bool) {
 	if !plan.reusable {
 		return sdk.Result{}, nil, false
@@ -307,23 +308,31 @@ func (h Handler) probeUnchanged(
 		plan.probeFailure = reasonNoProber
 		return sdk.Result{}, nil, false
 	}
-	updated, err := prober.ProbeUpdatedSince(ctx, settings.Target, *plan.state.WatermarkAt)
+	fetchCtx, fetchSpan := startFetchSpan(ctx, h.Tracer, "probe")
+	updated, err := prober.ProbeUpdatedSince(fetchCtx, settings.Target, *plan.state.WatermarkAt)
 	if err != nil {
 		// Fail open: any probe error (an invalid-JQL 400, a 410, a timeout)
 		// is a miss, and the full collection reports its own failure class.
+		finishFetchSpan(fetchSpan, CollectionStats{}, classifyFailure(err), true)
 		plan.probeFailure = reasonProbeFailed
 		return sdk.Result{}, nil, false
 	}
 	if updated {
+		finishFetchSpan(fetchSpan, CollectionStats{SearchPages: 1}, Failure{}, false)
 		plan.probed = true
 		return sdk.Result{}, nil, false
 	}
 	if stoppedAtClaimDeadline(ctx) {
+		finishFetchSpan(fetchSpan, CollectionStats{}, Failure{Class: FailureClaimDeadline}, true)
 		plan.probeFailure = reasonProbeFailed
 		return sdk.Result{}, nil, false
 	}
+	probeStats := CollectionStats{SearchPages: 1}
+	finishFetchSpan(fetchSpan, probeStats, Failure{}, false)
+	metrics.recordPages(context.WithoutCancel(ctx), probeStats)
 	result, update := plan.probeUnchangedResult(claim, h.now().Sub(plan.started))
-	h.logSuccess(claim, result, CollectionStats{SearchPages: 1})
-	scopecursor.LogDecision(h.Log, scopecursor.DecisionUnchanged, reasonProbeUnchanged)
+	h.logSuccess(ctx, claim, result, probeStats)
+	LogCursorDecision(ctx, h.Logger, h.Log, scopecursor.DecisionUnchanged, reasonProbeUnchanged)
+	metrics.recordCursorDecision(context.WithoutCancel(ctx), scopecursor.DecisionUnchanged)
 	return result, update, true
 }

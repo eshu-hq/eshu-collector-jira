@@ -76,6 +76,6 @@ spec:
       sourceConfidence:
         - reported
   telemetry:
-    # Declared only: the collector emits no metric under this prefix. See the
-    # README section "Operator signals".
+    # Live bounded OTEL metrics emitted under this prefix into
+    # collector.Result.Telemetry (see docs/reference/telemetry.md).
     metricsPrefix: eshu_dp_jira_collector_

@@ -62,8 +62,10 @@ it sends `Authorization: Bearer <token>`. There is no OAuth flow.
 
 ## Components in this repo
 
-- The binary under `cmd/` is the process adapter entry point. It also
-  seeds itself into a component folder (`collector seed`).
+- The binary under `cmd/` is the process adapter entry point. It bootstraps
+  per-claim OpenTelemetry (`eshu-sdk/otel.BootstrapCollector`,
+  [telemetry reference](../reference/telemetry.md)) and also seeds itself into
+  a component folder (`collector seed`).
 - `internal/collector` holds config parsing, the provider client, fact
   building, and failure classification; the root package holds only the
   embedded `manifest.yaml`.

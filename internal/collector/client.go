@@ -55,6 +55,9 @@ type HTTPClientConfig struct {
 	// redirects so a provider cannot redirect requests to another host. Callers
 	// that pass a non-nil Client own its redirect policy.
 	Client *http.Client
+	// OnRequest optionally observes bounded Jira API request completions
+	// (closed operation token, error, and wall duration) for metrics.
+	OnRequest func(ctx context.Context, operation string, err error, duration time.Duration)
 }
 
 // HTTPClient reads Jira work-item evidence through bounded REST API calls.
@@ -63,6 +66,7 @@ type HTTPClient struct {
 	email      string
 	token      string
 	httpClient *http.Client
+	onRequest  func(ctx context.Context, operation string, err error, duration time.Duration)
 }
 
 // NewHTTPClient builds a Jira Cloud REST client. It validates only local
@@ -84,6 +88,7 @@ func NewHTTPClient(config HTTPClientConfig) (HTTPClient, error) {
 		email:      strings.TrimSpace(config.Email),
 		token:      strings.TrimSpace(config.Token),
 		httpClient: client,
+		onRequest:  config.OnRequest,
 	}, nil
 }
 
@@ -316,12 +321,25 @@ func (c HTTPClient) doJSON(
 	body any,
 	out any,
 ) error {
-	return transport.DoJSON(ctx, transport.JSONRequest{
+	return c.doJSONWithOperation(ctx, method, endpoint, jiraOperationForEndpoint(endpoint), query, body, out)
+}
+
+func (c HTTPClient) doJSONWithOperation(
+	ctx context.Context,
+	method string,
+	endpoint string,
+	operation string,
+	query url.Values,
+	body any,
+	out any,
+) error {
+	started := time.Now()
+	err := transport.DoJSON(ctx, transport.JSONRequest{
 		Provider:         "jira",
 		Method:           method,
 		BaseURL:          c.baseURL,
 		Endpoint:         endpoint,
-		Operation:        jiraOperationForEndpoint(endpoint),
+		Operation:        operation,
 		Query:            query,
 		Body:             body,
 		Out:              out,
@@ -329,9 +347,13 @@ func (c HTTPClient) doJSON(
 		MaxResponseBytes: maxResponseBytes,
 		Headers:          c.setAuth,
 		StatusError: func(response *http.Response) error {
-			return jiraStatusErrorWithOperation(response, jiraOperationForEndpoint(endpoint))
+			return jiraStatusErrorWithOperation(response, operation)
 		},
 	})
+	if c.onRequest != nil {
+		c.onRequest(ctx, operation, err, time.Since(started))
+	}
+	return err
 }
 
 func (c HTTPClient) setAuth(request *http.Request) {
