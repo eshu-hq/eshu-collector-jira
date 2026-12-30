@@ -8,19 +8,22 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 	"github.com/eshu-hq/eshu-sdk/collector/transport"
 	sdkotel "github.com/eshu-hq/eshu-sdk/otel"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract/thirdparty"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
-
-	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func TestTelemetryAllowlistsFoldUnknownValues(t *testing.T) {
@@ -410,5 +413,75 @@ func TestParseRequestRejectsHostileProtocolAndTraceContextWithoutEcho(t *testing
 				t.Fatalf("ParseRequest() error echoed hostile input: %v", err)
 			}
 		})
+	}
+}
+
+func TestLogCursorDecisionUsesCanonicalSlogAndSDKLogDecisionContext(t *testing.T) {
+	t.Parallel()
+
+	// Nil logger and nil fallback is a safe no-op.
+	LogCursorDecision(context.Background(), nil, nil, scopecursor.DecisionMiss, reasonNoCursor)
+
+	traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
+	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
+	tracedCtx := trace.ContextWithSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled,
+	}))
+	bootstrap, err := telemetrycontract.NewBootstrap("eshu-collector-jira")
+	if err != nil {
+		t.Fatalf("NewBootstrap() error = %v", err)
+	}
+
+	cases := []struct {
+		name          string
+		decision      scopecursor.Decision
+		reason        string
+		wantDecision  string
+		wantReason    string
+		wantEventName bool
+	}{
+		{"sdk invalid reason", scopecursor.DecisionIgnoredInvalid, scopecursor.InvalidReasonBoundsExceeded, "ignored_invalid", "bounds_exceeded", false},
+		{"sdk empty reason omitted", scopecursor.DecisionAdvanced, "", "advanced", "", false},
+		{"sdk hostile decision normalized", scopecursor.Decision("HOSTILE_DEC"), "", "other", "", false},
+		{"jira closed reason", scopecursor.DecisionUnchanged, reasonProbeUnchanged, "unchanged", reasonProbeUnchanged, true},
+		{"hostile decision and reason normalized", scopecursor.Decision("HOSTILE_DEC"), "HOSTILE_SECRET_REASON", "other", "other", true},
+	}
+
+	for _, useNilLogger := range []bool{false, true} {
+		for _, tc := range cases {
+			var buf bytes.Buffer
+			var logger *slog.Logger
+			var fallback io.Writer = &buf
+			if !useNilLogger {
+				logger = telemetrycontract.NewLoggerWithWriter(bootstrap, "collector", "collector", &buf)
+				fallback = nil
+			}
+			LogCursorDecision(tracedCtx, logger, fallback, tc.decision, tc.reason)
+			raw := buf.String()
+			if strings.Contains(raw, "HOSTILE_") {
+				t.Fatalf("%s (nilLogger=%v): leaked hostile token:\n%s", tc.name, useNilLogger, raw)
+			}
+			var rec map[string]any
+			if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &rec); err != nil {
+				t.Fatalf("%s (nilLogger=%v): not JSON: %v\n%s", tc.name, useNilLogger, err, raw)
+			}
+			ts, _ := rec["timestamp"].(string)
+			if ts == "" || rec["severity_text"] != "INFO" || rec["message"] != "scope_cursor" ||
+				rec["service_name"] != "eshu-collector-jira" || rec["component"] != "collector" ||
+				rec["runtime_role"] != "collector" || rec["trace_id"] != traceID.String() || rec["span_id"] != spanID.String() {
+				t.Fatalf("%s (nilLogger=%v): missing canonical/trace fields: %v", tc.name, useNilLogger, rec)
+			}
+			if rec["event"] != "scope_cursor" || rec["cursor_decision"] != tc.wantDecision {
+				t.Fatalf("%s (nilLogger=%v): event/decision mismatch: %v", tc.name, useNilLogger, rec)
+			}
+			gotReason, hasReason := rec["reason"]
+			if (tc.wantReason == "" && hasReason) || (tc.wantReason != "" && gotReason != tc.wantReason) {
+				t.Fatalf("%s (nilLogger=%v): reason=%v (present=%v), want %q", tc.name, useNilLogger, gotReason, hasReason, tc.wantReason)
+			}
+			gotEventName, hasEventName := rec["event_name"]
+			if hasEventName != tc.wantEventName || (tc.wantEventName && gotEventName != "scope_cursor") {
+				t.Fatalf("%s (nilLogger=%v): event_name=%v (present=%v), want present=%v", tc.name, useNilLogger, gotEventName, hasEventName, tc.wantEventName)
+			}
+		}
 	}
 }

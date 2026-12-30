@@ -17,7 +17,7 @@ import (
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 
 	collector "github.com/eshu-hq/eshu-collector-jira/internal/collector"
-	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
 
 type wireOut struct {

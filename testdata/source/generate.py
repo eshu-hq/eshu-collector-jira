@@ -1,6 +1,6 @@
 import json, os, copy
 OUT = "testdata/source"
-BASE = "http://jira.fixture.invalid"
+BASE = "https://jira.fixture.invalid"
 NOW = "2026-10-01T12:00:00Z"
 ENV = {"JIRA_EMAIL": "bot@fixture.invalid", "JIRA_TOKEN": "tok-SECRET-123"}
 CFG = {"site_id": "jira.fixture.invalid", "base_url": BASE, "email_env": "JIRA_EMAIL", "token_env": "JIRA_TOKEN",

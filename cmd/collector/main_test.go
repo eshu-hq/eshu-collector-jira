@@ -15,8 +15,8 @@ import (
 	"time"
 
 	collector "github.com/eshu-hq/eshu-collector-jira/internal/collector"
-	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
 
 const testToken = "tok-SECRET-123"

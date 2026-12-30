@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -76,6 +77,11 @@ func NewHTTPClient(config HTTPClientConfig) (HTTPClient, error) {
 	if err != nil {
 		return HTTPClient{}, err
 	}
+	// Credentials travel in the Authorization header, so cleartext HTTP is
+	// allowed only to a loopback host (a local test double or a sidecar proxy).
+	if base.Scheme == "http" && !isLoopbackHost(base.Hostname()) {
+		return HTTPClient{}, configErrorf("jira base_url must use https unless the host is loopback")
+	}
 	if strings.TrimSpace(config.Token) == "" {
 		return HTTPClient{}, fmt.Errorf("jira token is required")
 	}
@@ -90,6 +96,14 @@ func NewHTTPClient(config HTTPClientConfig) (HTTPClient, error) {
 		httpClient: client,
 		onRequest:  config.OnRequest,
 	}, nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // CollectWorkItemEvidence fetches changed Jira issues plus changelogs and

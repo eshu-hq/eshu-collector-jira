@@ -23,7 +23,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	collector "github.com/eshu-hq/eshu-collector-jira/internal/collector"
-	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
 
 const (

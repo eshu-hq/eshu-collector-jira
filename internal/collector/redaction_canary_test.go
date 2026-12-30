@@ -190,7 +190,7 @@ func TestRedactionCanaryOmitsPersonalEmailsAndStripsURLCredentials(t *testing.T)
 			if fact.Payload["summary"] != "Harden webhook verification" {
 				t.Errorf("record summary = %v", fact.Payload["summary"])
 			}
-			if fact.Payload["source_url"] != "http://jira.fixture.invalid/browse/SEC-1" {
+			if fact.Payload["source_url"] != "https://jira.fixture.invalid/browse/SEC-1" {
 				t.Errorf("record source_url = %v", fact.Payload["source_url"])
 			}
 			if fact.Payload["self_url"] != "https://jira.fixture.invalid/rest/api/3/issue/99001" {

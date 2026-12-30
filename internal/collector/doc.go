@@ -41,7 +41,7 @@
 //
 // Change detection: the host injects a stored scope cursor under
 // Request.Config["host_scope_cursor"] and accepts an optional top-level
-// "cursor" object beside the result (see internal/scopecursor). When the
+// "cursor" object beside the result (see github.com/eshu-hq/eshu-sdk/collector/scopecursor). When the
 // stored cursor matches the effective config (config_fingerprint,
 // digest_version) and its last full reconcile is under FullReconcileMaxAge old,
 // the collector issues one JQL search for an issue updated since the
