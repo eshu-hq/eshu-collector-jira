@@ -15,7 +15,7 @@ import (
 
 // reusableWorkflow is the pinned upstream lane body this repo's ci.yml
 // calls. The tag is advisory; the SHA is what CI executes.
-const reusableWorkflow = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@4d01ab90baf5dd77c21cc1ee6bdf701332613449"
+const reusableWorkflow = "eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055"
 
 // TestCIWorkflowPinsActionsByCommitSHA keeps a moved tag from changing what
 // pull-request CI executes. CI holds (almost) no permissions, but it still
