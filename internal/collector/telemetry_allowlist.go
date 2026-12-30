@@ -239,11 +239,26 @@ func isSDKCursorReason(reason string) bool {
 	}
 }
 
+const (
+	telemetryServiceName   = "eshu-collector-jira"
+	telemetryComponentName = "collector"
+	telemetryRuntimeRole   = "collector"
+)
+
+func fallbackCursorLogger(w io.Writer) *slog.Logger {
+	b, err := telemetrycontract.NewBootstrap(telemetryServiceName)
+	if err != nil {
+		return nil
+	}
+	return telemetrycontract.NewLoggerWithWriter(b, telemetryComponentName, telemetryRuntimeRole, w)
+}
+
 // LogCursorDecision emits one bounded cursor decision line via logger when
-// present (canonical trace-correlated JSON on stderr), falling back to a JSON
-// slog.Logger over fallback when logger is nil. SDK-vocabulary cursor reasons
-// delegate directly to scopecursor.LogDecisionContext; Jira-specific closed
-// reasons emit the same bounded attributes through the logger.
+// present (canonical trace-correlated JSON on stderr), falling back to a
+// canonical telemetrycontract JSON slog.Logger over fallback when logger is
+// nil. SDK-vocabulary cursor reasons delegate directly to
+// scopecursor.LogDecisionContext; Jira-specific closed reasons emit the same
+// bounded attributes through the logger.
 func LogCursorDecision(
 	ctx context.Context,
 	logger *slog.Logger,
@@ -255,7 +270,10 @@ func LogCursorDecision(
 		if fallback == nil {
 			return
 		}
-		logger = slog.New(slog.NewJSONHandler(fallback, nil))
+		logger = fallbackCursorLogger(fallback)
+		if logger == nil {
+			return
+		}
 	}
 	if ctx == nil {
 		ctx = context.Background()

@@ -80,7 +80,7 @@ func NewHTTPClient(config HTTPClientConfig) (HTTPClient, error) {
 	// Credentials travel in the Authorization header, so cleartext HTTP is
 	// allowed only to a loopback host (a local test double or a sidecar proxy).
 	if base.Scheme == "http" && !isLoopbackHost(base.Hostname()) {
-		return HTTPClient{}, fmt.Errorf("jira base_url must use https unless the host is loopback")
+		return HTTPClient{}, configErrorf("jira base_url must use https unless the host is loopback")
 	}
 	if strings.TrimSpace(config.Token) == "" {
 		return HTTPClient{}, fmt.Errorf("jira token is required")
