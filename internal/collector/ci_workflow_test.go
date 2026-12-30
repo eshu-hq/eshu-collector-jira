@@ -75,7 +75,7 @@ func TestLaneBodiesLiveUpstream(t *testing.T) {
 	t.Parallel()
 
 	workflow := readCIWorkflow(t)
-	for _, name := range []string{"lint", "test", "race", "shell", "image", "boundary", "govulncheck", "gosec", "actionlint", "ci-complete"} {
+	for _, name := range []string{"lint", "test", "race", "shell", "image", "boundary", "govulncheck", "gosec", "actionlint", "docs-check", "ci-complete"} {
 		if _, ok := workflow.Jobs[name]; ok {
 			t.Errorf("ci.yml has a local %q job, want lane bodies to live in the pinned reusable", name)
 		}
