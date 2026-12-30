@@ -10,7 +10,7 @@
   "generation": {
     "generation_id": "generation-1",
     "observed_at": "2026-10-01T12:00:00Z",
-    "freshness_hint": "07d8feb8f7a2fb9f0efcb24c7764673a70f4cb41dca452362bbe1941dcc228a2",
+    "freshness_hint": "e5ae64ae53c83b57ef9efb63097db3006f6eea5a3c6ce5b8e77dcfdd32437a7c",
     "trusted_deletion": false
   },
   "facts": [
@@ -23,7 +23,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "10000",
       "is_tombstone": false,
       "payload": {
@@ -57,7 +57,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "10002",
       "is_tombstone": false,
       "payload": {
@@ -90,7 +90,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "3",
       "is_tombstone": false,
       "payload": {
@@ -120,7 +120,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "wf-1",
       "is_tombstone": false,
       "payload": {
@@ -152,7 +152,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "sha256:761b7ad8ad439b2855fcbb611331c646ef0870b0631247bba3f3025cb6df5a53",
       "is_tombstone": false,
       "payload": {
@@ -185,7 +185,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "108a48c639b6ab57a5d716a7c117afb84ed6230376894cea875389bdf77607d6",
       "is_tombstone": false,
       "payload": {
@@ -212,7 +212,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "c4c409a98689238575b44f0223e9422c8874660a0d7322da2b548b848bf25e67",
       "is_tombstone": false,
       "payload": {
@@ -239,7 +239,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "150aba6e8f2dc913b1b071dd0ff7ce8660f9bbc3d9e3fd6acac33e80699e3a5e",
       "is_tombstone": false,
       "payload": {
@@ -266,7 +266,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "7040e479faff84ea9f67ca892159165e31cc2197f43e84d27f9d5eacdbb050f6",
       "is_tombstone": false,
       "payload": {
@@ -293,7 +293,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "7ceac0491e87cbebe236de59fddd3b178b2fa069d68cc738b87dd1601f5a7adf",
       "is_tombstone": false,
       "payload": {
@@ -320,7 +320,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "a85cfb0c6c4fbda6c3900fe61fca9422d314c2f95b8341b52f240454a868d88d",
       "is_tombstone": false,
       "payload": {
@@ -347,7 +347,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "699159ed575d5f56731201f1b94a1ec7e46291f73a463d381749773f8667ca25",
       "is_tombstone": false,
       "payload": {
@@ -374,7 +374,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "26aefe2d635211bf7ac9d04507819e71cd4e68c6cbc9a8f60668195222251c1a",
       "is_tombstone": false,
       "payload": {
@@ -401,7 +401,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "10001",
       "is_tombstone": false,
       "payload": {
@@ -423,10 +423,10 @@
         "reporter_display_name": "",
         "reporter_present": true,
         "resolved_at": "",
-        "self_url": "http://jira.fixture.invalid/rest/api/3/issue/10001",
-        "self_url_fingerprint": "sha256:800af8193130a562edd679def7de52d9176a5b4b988c352e9dc91879eb28e4c8",
-        "source_url": "http://jira.fixture.invalid/browse/ESHU-1",
-        "source_url_fingerprint": "sha256:40db13e7f925c6ebaa3b0d7f345ae82cc17347f0ad095408f289adc7ad82f688",
+        "self_url": "https://jira.fixture.invalid/rest/api/3/issue/10001",
+        "self_url_fingerprint": "sha256:1601dfebf6b6390fecdc91acfa907fe2d9dbb6b2bd9262c470685b15626799ab",
+        "source_url": "https://jira.fixture.invalid/browse/ESHU-1",
+        "source_url_fingerprint": "sha256:162ce1096aea025436d96a96b019d706be2a4d6588e4a151cec96e95e2e7e917",
         "status_id": "3",
         "status_name": "To Do",
         "summary": "One",
@@ -444,7 +444,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "6001",
       "is_tombstone": false,
       "payload": {
@@ -474,7 +474,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "6002",
       "is_tombstone": false,
       "payload": {
@@ -504,7 +504,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "8001",
       "is_tombstone": false,
       "payload": {
@@ -542,7 +542,7 @@
       "observed_at": "2026-10-01T12:00:00Z",
       "source_system": "jira",
       "source_scope_id": "jira:site:fixture",
-      "source_uri": "http://jira.fixture.invalid",
+      "source_uri": "https://jira.fixture.invalid",
       "source_record_id": "10002",
       "is_tombstone": false,
       "payload": {
@@ -564,10 +564,10 @@
         "reporter_display_name": "",
         "reporter_present": true,
         "resolved_at": "",
-        "self_url": "http://jira.fixture.invalid/rest/api/3/issue/10002",
-        "self_url_fingerprint": "sha256:662c09bd1bb232878e47be3b4a900023a9870cafc6993af418fcae7d5f86013a",
-        "source_url": "http://jira.fixture.invalid/browse/ESHU-2",
-        "source_url_fingerprint": "sha256:5e5847323fac5eb1daa074502321f802eab8ba7d5fe2545a7142638cd5a661e8",
+        "self_url": "https://jira.fixture.invalid/rest/api/3/issue/10002",
+        "self_url_fingerprint": "sha256:aee4653e7cee23e4d508cc825455adcf62713ba8561c7fd8bd93b634616b0456",
+        "source_url": "https://jira.fixture.invalid/browse/ESHU-2",
+        "source_url_fingerprint": "sha256:be6bbd3618cd4ca9f9ddf752ded3781d5339ded218236747ce6cc1014fd9647b",
         "status_id": "3",
         "status_name": "To Do",
         "summary": "Two",

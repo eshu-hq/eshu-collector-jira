@@ -179,7 +179,7 @@ func TestHandleFailureStatesCarryNoFacts(t *testing.T) {
 			if !reflect.DeepEqual(result.Claim, testClaim()) || result.Generation.ID != "generation-1" {
 				t.Fatalf("failure result must echo the claim: %+v", result.Claim)
 			}
-			for _, secret := range []string{testToken, "fixture error", "no replay entry", "http://jira.fixture.invalid"} {
+			for _, secret := range []string{testToken, "fixture error", "no replay entry", "https://jira.fixture.invalid"} {
 				if strings.Contains(logs, secret) {
 					t.Fatalf("stderr log line leaks %q: %s", secret, logs)
 				}
@@ -222,7 +222,7 @@ func TestHandleConfigErrorsAreTerminalAndSecretFree(t *testing.T) {
 		"unresolved token": func(s *replayScenario, _ *Request) { delete(s.Env, "JIRA_TOKEN") },
 		"scope mismatch":   func(_ *replayScenario, r *Request) { r.Config["scope_id"] = "someone-else" },
 		"credentialed host": func(_ *replayScenario, r *Request) {
-			r.Config["base_url"] = "http://user:" + testToken + "@jira.fixture.invalid"
+			r.Config["base_url"] = "https://user:" + testToken + "@jira.fixture.invalid"
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

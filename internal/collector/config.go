@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
 
 const defaultUpdatedLookback = 24 * time.Hour

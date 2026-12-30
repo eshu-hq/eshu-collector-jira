@@ -1,6 +1,6 @@
 {
   "config": {
-    "base_url": "http://jira.fixture.invalid",
+    "base_url": "https://jira.fixture.invalid",
     "email_env": "JIRA_EMAIL",
     "jql": "project = ESHU",
     "site_id": "jira.fixture.invalid",
@@ -29,7 +29,7 @@
               "system": "summary",
               "type": "string"
             },
-            "self": "http://jira.fixture.invalid/rest/api/3/field/summary"
+            "self": "https://jira.fixture.invalid/rest/api/3/field/summary"
           },
           {
             "description": "estimate",
@@ -236,7 +236,7 @@
             },
             "type": "PROJECT"
           },
-          "self": "http://jira.fixture.invalid/rest/api/3/issuetype/10002",
+          "self": "https://jira.fixture.invalid/rest/api/3/issuetype/10002",
           "subtask": false
         },
         {
@@ -244,7 +244,7 @@
           "hierarchyLevel": -1,
           "id": "10003",
           "name": "Sub-task",
-          "self": "http://jira.fixture.invalid/rest/api/3/issuetype/10003",
+          "self": "https://jira.fixture.invalid/rest/api/3/issuetype/10003",
           "subtask": true
         }
       ],
@@ -285,14 +285,14 @@
               },
               "type": "PROJECT"
             },
-            "self": "http://jira.fixture.invalid/rest/api/3/status/3",
+            "self": "https://jira.fixture.invalid/rest/api/3/status/3",
             "statusCategory": "IN_PROGRESS"
           },
           {
             "description": "",
             "id": "10001",
             "name": "Done",
-            "self": "http://jira.fixture.invalid/rest/api/3/status/10001",
+            "self": "https://jira.fixture.invalid/rest/api/3/status/10001",
             "statusCategory": "DONE"
           }
         ]
@@ -554,7 +554,7 @@
             },
             "id": "10001",
             "key": "ESHU-1",
-            "self": "http://jira.fixture.invalid/rest/api/3/issue/10001?token=leak#frag"
+            "self": "https://jira.fixture.invalid/rest/api/3/issue/10001?token=leak#frag"
           },
           {
             "fields": {
@@ -590,7 +590,7 @@
             },
             "id": "10002",
             "key": "ESHU-2",
-            "self": "http://jira.fixture.invalid/rest/api/3/issue/10002?token=leak#frag"
+            "self": "https://jira.fixture.invalid/rest/api/3/issue/10002?token=leak#frag"
           }
         ],
         "nextPageToken": "tok2"
@@ -631,7 +631,7 @@
             },
             "id": "10003",
             "key": "ESHU-3",
-            "self": "http://jira.fixture.invalid/rest/api/3/issue/10003?token=leak#frag"
+            "self": "https://jira.fixture.invalid/rest/api/3/issue/10003?token=leak#frag"
           }
         ]
       },

@@ -138,10 +138,11 @@ freshness hint. These differ by design or are not comparable:
     that advertises pages forever loops. Here the walk ends quietly with the
     transitions read so far; `stats.ChangelogPages` shows it, and no warning
     fact is emitted.
-12. **Base URL.** Only `http` and `https` base URLs are accepted, and a parse
-    error never quotes the URL (it can carry a credential). In-tree accepts any
-    scheme with a host and quotes the parse error. A plain `http` base URL sends
-    the Basic or Bearer credential in clear text; use `https`.
+12. **Base URL.** Only `https` base URLs (and `http` to loopback hosts for local
+    test doubles or sidecar proxies) are accepted, and a parse error never
+    quotes the URL (it can carry a credential). In-tree accepts any scheme with
+    a host and quotes the parse error. Non-loopback cleartext `http` is rejected
+    so Basic or Bearer credentials never travel in clear text.
 13. **Scope-cursor `unchanged` result.** When the host supplies a valid
     `config.host_scope_cursor` from a prior clean run and the six-hour full
     reconcile is not yet due, the collector runs a one-issue JQL probe and

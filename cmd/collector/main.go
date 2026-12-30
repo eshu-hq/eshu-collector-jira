@@ -15,6 +15,7 @@ import (
 	"time"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 	sdkseed "github.com/eshu-hq/eshu-sdk/collector/seed"
 	sdkotel "github.com/eshu-hq/eshu-sdk/otel"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract"
@@ -26,7 +27,6 @@ import (
 
 	component "github.com/eshu-hq/eshu-collector-jira"
 	collector "github.com/eshu-hq/eshu-collector-jira/internal/collector"
-	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
 )
 
 const (
@@ -135,7 +135,7 @@ func runClaimWithOptions(
 	result, update := handler.HandleWithCursor(claimCtx, request)
 
 	shutdownCtx := context.WithoutCancel(claimCtx)
-	update = sanitizeCursorUpdate(shutdownCtx, logger, stderr, result.State, update)
+	update = sanitizeCursorUpdate(shutdownCtx, logger, result.State, update)
 
 	if rt != nil {
 		tel, telErr := rt.CollectTelemetry(shutdownCtx)
@@ -205,12 +205,11 @@ func fallbackLogger(stderr io.Writer) *slog.Logger {
 func sanitizeCursorUpdate(
 	ctx context.Context,
 	logger *slog.Logger,
-	stderr io.Writer,
 	state sdk.ResultState,
 	update *scopecursor.Update,
 ) *scopecursor.Update {
 	if err := scopecursor.ValidateUpdate(update); err != nil {
-		collector.LogCursorDecision(ctx, logger, stderr, scopecursor.DecisionIgnoredInvalid, scopecursor.InvalidReasonBoundsExceeded)
+		scopecursor.LogDecisionContext(ctx, logger, scopecursor.DecisionIgnoredInvalid, scopecursor.InvalidReasonBoundsExceeded)
 		if state == sdk.ResultComplete || state == sdk.ResultPartial {
 			return collector.UnconfirmedCursorUpdate()
 		}
@@ -226,7 +225,11 @@ func sanitizeCursorUpdate(
 // watermark and forces a full collection on the next claim; on unchanged,
 // retryable, or terminal results, it is dropped.
 func writeResult(stdout io.Writer, stderr io.Writer, result sdk.Result, update *scopecursor.Update) error {
-	update = sanitizeCursorUpdate(context.Background(), nil, stderr, result.State, update)
+	var logger *slog.Logger
+	if stderr != nil {
+		logger = fallbackLogger(stderr)
+	}
+	update = sanitizeCursorUpdate(context.Background(), logger, result.State, update)
 	if err := scopecursor.Encode(stdout, result, update); err != nil {
 		return fmt.Errorf("write result: %w", err)
 	}

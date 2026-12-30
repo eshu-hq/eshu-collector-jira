@@ -20,7 +20,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
-	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
 
 func TestTelemetryAllowlistsFoldUnknownValues(t *testing.T) {
@@ -410,5 +410,34 @@ func TestParseRequestRejectsHostileProtocolAndTraceContextWithoutEcho(t *testing
 				t.Fatalf("ParseRequest() error echoed hostile input: %v", err)
 			}
 		})
+	}
+}
+
+func TestLogCursorDecisionUsesCanonicalSlogAndSDKLogDecisionContext(t *testing.T) {
+	t.Parallel()
+
+	// Nil logger and nil fallback is a safe no-op.
+	LogCursorDecision(context.Background(), nil, nil, scopecursor.DecisionMiss, reasonNoCursor)
+
+	// SDK invalid-reason tokens delegate to scopecursor.LogDecisionContext even when logger is nil.
+	var sdkBuf bytes.Buffer
+	LogCursorDecision(context.Background(), nil, &sdkBuf, scopecursor.DecisionIgnoredInvalid, scopecursor.InvalidReasonBoundsExceeded)
+	var sdkRec map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(sdkBuf.Bytes()), &sdkRec); err != nil {
+		t.Fatalf("sdk cursor log not JSON: %v\n%s", err, sdkBuf.String())
+	}
+	if sdkRec["event"] != "scope_cursor" || sdkRec["cursor_decision"] != "ignored_invalid" || sdkRec["reason"] != "bounds_exceeded" {
+		t.Fatalf("unexpected SDK cursor record: %v", sdkRec)
+	}
+
+	// Jira closed-set domain reasons stay preserved via structured slog output.
+	var jiraBuf bytes.Buffer
+	LogCursorDecision(context.Background(), nil, &jiraBuf, scopecursor.DecisionUnchanged, reasonProbeUnchanged)
+	var jiraRec map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(jiraBuf.Bytes()), &jiraRec); err != nil {
+		t.Fatalf("jira cursor log not JSON: %v\n%s", err, jiraBuf.String())
+	}
+	if jiraRec["event"] != "scope_cursor" || jiraRec["cursor_decision"] != "unchanged" || jiraRec["reason"] != reasonProbeUnchanged {
+		t.Fatalf("unexpected Jira cursor record: %v", jiraRec)
 	}
 }

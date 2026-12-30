@@ -13,10 +13,9 @@ import (
 	"strings"
 
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 	"github.com/eshu-hq/eshu-sdk/collector/transport"
 	"github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract"
-
-	"github.com/eshu-hq/eshu-collector-jira/internal/scopecursor"
 )
 
 // Closed-set allowlist functions for every metric label, span attribute, and
@@ -226,9 +225,25 @@ func allowTelemetryReason(reason string) string {
 	}
 }
 
+func isSDKCursorReason(reason string) bool {
+	switch reason {
+	case "",
+		scopecursor.InvalidReasonNotObject,
+		scopecursor.InvalidReasonDecodeFailed,
+		scopecursor.InvalidReasonBoundsExceeded,
+		scopecursor.InvalidReasonInvalidTime,
+		scopecursor.InvalidReasonInvalidMetadata:
+		return true
+	default:
+		return false
+	}
+}
+
 // LogCursorDecision emits one bounded cursor decision line via logger when
-// present (canonical trace-correlated JSON on stderr), falling back to the
-// legacy writer helper when logger is nil.
+// present (canonical trace-correlated JSON on stderr), falling back to a JSON
+// slog.Logger over fallback when logger is nil. SDK-vocabulary cursor reasons
+// delegate directly to scopecursor.LogDecisionContext; Jira-specific closed
+// reasons emit the same bounded attributes through the logger.
 func LogCursorDecision(
 	ctx context.Context,
 	logger *slog.Logger,
@@ -236,18 +251,27 @@ func LogCursorDecision(
 	decision scopecursor.Decision,
 	reason string,
 ) {
-	if logger != nil {
-		attrs := []slog.Attr{
-			telemetrycontract.EventAttr("scope_cursor"),
-			slog.String("cursor_decision", allowCursorDecision(decision)),
+	if logger == nil {
+		if fallback == nil {
+			return
 		}
-		if bounded := allowCursorReason(reason); bounded != "" {
-			attrs = append(attrs, slog.String("reason", bounded))
-		}
-		logger.LogAttrs(ctx, slog.LevelInfo, "scope_cursor", attrs...)
+		logger = slog.New(slog.NewJSONHandler(fallback, nil))
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	bounded := allowCursorReason(reason)
+	if isSDKCursorReason(bounded) {
+		scopecursor.LogDecisionContext(ctx, logger, decision, bounded)
 		return
 	}
-	scopecursor.LogDecision(fallback, decision, reason)
+	attrs := []slog.Attr{
+		slog.String("event", "scope_cursor"),
+		telemetrycontract.EventAttr("scope_cursor"),
+		slog.String("cursor_decision", allowCursorDecision(decision)),
+		slog.String("reason", bounded),
+	}
+	logger.LogAttrs(ctx, slog.LevelInfo, "scope_cursor", attrs...)
 }
 
 // LogTelemetryWarn emits a bounded canonical WARN record for collector
