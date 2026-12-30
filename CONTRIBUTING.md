@@ -27,9 +27,10 @@ Artifacts are named per module: `coverage-jira` (14-day retention) and
 | `govulncheck` | Dependency changes, pushes to `main`, weekly schedule |
 | `gosec` | Go sources, workflow changes, pushes to `main`, weekly schedule; advisory, SARIF to the Security tab off-PR |
 | `actionlint` | Workflow changes, pushes to `main`, weekly schedule |
+| `docs-check` | Always, including docs-only PRs |
 | `ci-complete` | Always; fails on any needed lane failure, passes on legitimate skips |
 
-Docs-only PRs (`README.md`, `LICENSE`) run no lane and stay mergeable
+Docs-only PRs (`README.md`, `LICENSE`) run `docs-check` only and stay mergeable
 through `ci-complete`. Anything unclassified (for example `Makefile`,
 `CODEOWNERS`, `.gitignore`) runs `lint`, `test`, `race`, and `boundary`.
 `scripts/record-grants.sh` runs `shell` plus `test` because the grant
