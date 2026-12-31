@@ -9,10 +9,9 @@ import (
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
-// buildFacts converts one collection into SDK facts in the same order the
-// in-tree collector emitted envelopes: project, issue-type, status, workflow,
-// and field metadata, metadata warnings, then each issue followed by its
-// transitions and external links.
+// buildFacts converts one collection into SDK facts in canonical order:
+// project, issue-type, status, workflow, and field metadata, metadata
+// warnings, then each issue followed by its transitions and external links.
 func buildFacts(ctx FactContext, result CollectionResult) ([]sdk.Fact, error) {
 	facts := make([]sdk.Fact, 0,
 		len(result.Issues)+len(result.Projects)+len(result.IssueTypes)+
@@ -92,7 +91,7 @@ func buildFacts(ctx FactContext, result CollectionResult) ([]sdk.Fact, error) {
 }
 
 // dedupeFacts collapses facts that share a kind and stable key, keeping the
-// last occurrence at the position of the first. The in-tree store resolves a
+// last occurrence at the position of the first. The host store resolves a
 // repeated fact ID the same way (the last write wins at equal fencing
 // tokens), and the host validator rejects a conflicting duplicate outright, so
 // collapsing here keeps one changelog entry with two items for the same field

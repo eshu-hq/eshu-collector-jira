@@ -20,9 +20,7 @@ import (
 
 // replayScenario is one recorded Jira site: the activation config, the
 // credential environment, a fixed clock, and the HTTP responses keyed by
-// "METHOD path?sortedQuery" (POST search adds "#<nextPageToken>"). The same
-// files drive the in-tree collector when the parity goldens are regenerated
-// (see testdata/README.md), so this harness keeps no collector-specific logic.
+// "METHOD path?sortedQuery" (POST search adds "#<nextPageToken>").
 type replayScenario struct {
 	Name      string                  `json:"name"`
 	Now       time.Time               `json:"now"`

@@ -103,24 +103,22 @@ claim runs a full collection; `retryable` and `terminal` runs never emit a
 cursor. The behavior, its limits, and the six-hour full-reconcile cap are in
 [change detection](change-detection.md).
 
-## Switching from the built-in collector without re-keying everything
+## Scope identity rules
 
 | Setup value | Rule |
 | --- | --- |
-| `host.scope.id` | Must equal the old target's scope ID, or every stored key changes |
+| `host.scope.id` | Keep stable for a given Jira site so stored fact keys never change |
 | `host.scope.kind` | Must be `jira_site` |
-| `host.sourceSystem` | Must be `jira`, or the source label changes on every fact |
+| `host.sourceSystem` | Must be `jira` so the source label stays consistent on every fact |
 
-The activation instance ID (`--instance`) must be new and different
-from the built-in collector's instance ID. Read the real values from
-the live built-in setup, never copy the placeholder
-(`jira:site:example`), and run only one of the two collectors per
-site.
+Choose a unique activation instance ID (`--instance`) per site, replace the
+placeholder scope ID (`jira:site:example`), and run a single activation per
+Jira site.
 
-## Versions it builds against
+## Module pins
 
-These are exact, straight from `go.mod`. Please don't substitute
-another SDK line. All `eshu-sdk` modules come from `github.com/eshu-hq/eshu-sdk`.
+Exact module versions from `go.mod`. All `eshu-sdk` modules come from
+`github.com/eshu-hq/eshu-sdk`.
 
 | Module | Version |
 | --- | --- |

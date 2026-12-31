@@ -20,9 +20,8 @@ import (
 var updateGoldenFixtures = flag.Bool("update-golden-fixtures", false,
 	"rewrite testdata/golden generation snapshots from the current handler")
 
-// goldenRun is the in-tree collector's output for one replay scenario,
-// recorded with testdata/golden/intree_golden_generator.go.txt (see
-// testdata/README.md for the reproduction command).
+// goldenRun is the recorded golden baseline output for one replay scenario
+// (see testdata/README.md).
 type goldenRun struct {
 	Scenario string `json:"scenario"`
 	Outcome  string `json:"outcome"`
@@ -121,13 +120,13 @@ func dedupeGolden(facts []goldenFact) []goldenFact {
 	return out
 }
 
-// TestParityWithInTreeCollector replays every recorded Jira site through the
-// extracted handler and compares it with what the in-tree collector produced
-// for the same HTTP responses: kind, stable key, payload, scope, generation,
-// and freshness hint for successes; class, terminality, and retry guidance for
-// failures. FactID, fencing token, and the partition key are host-owned and
-// differ by design, so they are not compared.
-func TestParityWithInTreeCollector(t *testing.T) {
+// TestParityWithGoldenBaseline replays every recorded Jira site through the
+// handler and compares it with the recorded golden baseline for the same HTTP
+// responses: kind, stable key, payload, scope, generation, and freshness hint
+// for successes; class, terminality, and retry guidance for failures. FactID,
+// fencing token, and the partition key are host-owned and differ by design, so
+// they are not compared.
+func TestParityWithGoldenBaseline(t *testing.T) {
 	if !*updateGoldenFixtures {
 		t.Parallel()
 	}
@@ -198,14 +197,14 @@ func compareFailure(t *testing.T, golden goldenRun, result sdk.Result) {
 		wantState = sdk.ResultTerminal
 	}
 	if result.State != wantState || len(result.Facts) != 0 {
-		t.Fatalf("State=%q facts=%d, want %q with none (in-tree terminal=%v)", result.State, len(result.Facts), wantState, golden.Failure.Terminal)
+		t.Fatalf("State=%q facts=%d, want %q with none (golden terminal=%v)", result.State, len(result.Facts), wantState, golden.Failure.Terminal)
 	}
 	status := result.Statuses[0]
 	if status.FailureClass != golden.Failure.Class {
-		t.Fatalf("failure class = %q, in-tree %q", status.FailureClass, golden.Failure.Class)
+		t.Fatalf("failure class = %q, golden %q", status.FailureClass, golden.Failure.Class)
 	}
 	if golden.Failure.RetryAfterSecs > 0 && status.RetryAfterSeconds != golden.Failure.RetryAfterSecs {
-		t.Fatalf("retry_after = %d, in-tree provider guidance %d", status.RetryAfterSeconds, golden.Failure.RetryAfterSecs)
+		t.Fatalf("retry_after = %d, golden provider guidance %d", status.RetryAfterSeconds, golden.Failure.RetryAfterSecs)
 	}
 	if !golden.Failure.Terminal && status.RetryAfterSeconds < 1 {
 		t.Fatalf("a retryable result needs retry_after_seconds, got %d", status.RetryAfterSeconds)
@@ -217,45 +216,45 @@ func compareGeneration(t *testing.T, golden goldenRun, result sdk.Result) {
 	claim := testClaim()
 	if golden.Scope.ScopeID != claim.Scope.ID || golden.Scope.ScopeKind != claim.Scope.Kind ||
 		golden.Scope.SourceSystem != claim.SourceSystem || golden.Scope.CollectorKind != claim.CollectorKind {
-		t.Fatalf("scope differs: in-tree %+v, claim %+v", golden.Scope, claim)
+		t.Fatalf("scope differs: golden %+v, claim %+v", golden.Scope, claim)
 	}
 	if !reflect.DeepEqual(result.Claim, claim) || result.Generation.ID != golden.Generation.GenerationID {
-		t.Fatalf("generation id = %q, in-tree %q", result.Generation.ID, golden.Generation.GenerationID)
+		t.Fatalf("generation id = %q, golden %q", result.Generation.ID, golden.Generation.GenerationID)
 	}
 	if got := result.Generation.ObservedAt.UTC().Format(time.RFC3339Nano); got != golden.Generation.ObservedAt {
-		t.Fatalf("generation observed_at = %s, in-tree %s", got, golden.Generation.ObservedAt)
+		t.Fatalf("generation observed_at = %s, golden %s", got, golden.Generation.ObservedAt)
 	}
 	if golden.Generation.TrustedDeletion {
-		t.Fatal("golden attests trusted deletion; the extracted collector cannot")
+		t.Fatal("golden attests trusted deletion; this collector cannot")
 	}
 	if result.Generation.FreshnessHint != golden.Generation.FreshnessHint {
-		t.Fatalf("freshness hint = %s, in-tree %s", result.Generation.FreshnessHint, golden.Generation.FreshnessHint)
+		t.Fatalf("freshness hint = %s, golden %s", result.Generation.FreshnessHint, golden.Generation.FreshnessHint)
 	}
 	want := dedupeGolden(golden.Facts)
 	if len(result.Facts) != len(want) {
-		t.Fatalf("fact count = %d, in-tree %d (after duplicate-key collapse)", len(result.Facts), len(want))
+		t.Fatalf("fact count = %d, golden %d (after duplicate-key collapse)", len(result.Facts), len(want))
 	}
 	hasWarning := false
 	for i, fact := range result.Facts {
 		expected := want[i]
 		label := fact.Kind + " " + expected.SourceRecordID
 		if fact.Kind != expected.Kind || fact.StableKey != expected.StableKey {
-			t.Fatalf("fact %d = %s %s, in-tree %s %s", i, fact.Kind, fact.StableKey, expected.Kind, expected.StableKey)
+			t.Fatalf("fact %d = %s %s, golden %s %s", i, fact.Kind, fact.StableKey, expected.Kind, expected.StableKey)
 		}
 		if fact.SchemaVersion != expected.SchemaVersion || string(fact.SourceConfidence) != expected.SourceConfidence ||
 			claim.CollectorKind != expected.CollectorKind || fact.Tombstone != expected.IsTombstone {
-			t.Fatalf("%s: schema/confidence/collector/tombstone differ from in-tree %+v", label, expected)
+			t.Fatalf("%s: schema/confidence/collector/tombstone differ from golden %+v", label, expected)
 		}
 		if got := fact.ObservedAt.UTC().Format(time.RFC3339Nano); got != expected.ObservedAt {
-			t.Fatalf("%s: observed_at = %s, in-tree %s", label, got, expected.ObservedAt)
+			t.Fatalf("%s: observed_at = %s, golden %s", label, got, expected.ObservedAt)
 		}
 		ref := fact.SourceRef
 		if ref.SourceSystem != expected.SourceSystem || ref.ScopeID != expected.SourceScopeID || ref.URI != expected.SourceURI ||
 			ref.RecordID != expected.SourceRecordID || ref.FactKey != expected.StableKey || ref.GenerationID != golden.Generation.GenerationID {
-			t.Fatalf("%s: source_ref %+v differs from in-tree %+v", label, ref, expected)
+			t.Fatalf("%s: source_ref %+v differs from golden %+v", label, ref, expected)
 		}
 		if got := normalizeJSON(t, fact.Payload); !reflect.DeepEqual(got, normalizeJSON(t, expected.Payload)) {
-			t.Fatalf("%s: payload differs from in-tree\n got: %v\nwant: %v", label, got, expected.Payload)
+			t.Fatalf("%s: payload differs from golden\n got: %v\nwant: %v", label, got, expected.Payload)
 		}
 		if fact.Kind == FactKindMetadataWarning {
 			hasWarning = true
@@ -300,18 +299,18 @@ func TestParityCoversEveryFactKind(t *testing.T) {
 	t.Logf("compared facts per kind across scenarios: %v", compared)
 }
 
-// TestRecordPayloadKeysMatchTheDemoCassette compares the payload key set of an
-// emitted work_item.record with the key set in the repository's recorded demo
-// cassette (a facts replay, not an HTTP recording, so it cannot drive the
-// collector; it can still pin the payload shape downstream demos expect).
-func TestRecordPayloadKeysMatchTheDemoCassette(t *testing.T) {
+// TestRecordPayloadKeysMatchDemoFixture compares the payload key set of an
+// emitted work_item.record with the key set in the repository's checked-in
+// demo payload fixture (a facts snapshot, not an HTTP recording, so it cannot
+// drive the collector; it pins the payload shape downstream consumers expect).
+func TestRecordPayloadKeysMatchDemoFixture(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile(repoFile(t, "testdata", "cassettes", "supply-chain-demo.json"))
+	raw, err := os.ReadFile(repoFile(t, "testdata", "fixtures", "supply-chain-demo.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cassette struct {
+	var fixture struct {
 		Scopes []struct {
 			Facts []struct {
 				Kind    string         `json:"fact_kind"`
@@ -319,11 +318,11 @@ func TestRecordPayloadKeysMatchTheDemoCassette(t *testing.T) {
 			} `json:"facts"`
 		} `json:"scopes"`
 	}
-	if err := json.Unmarshal(raw, &cassette); err != nil {
+	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
 	var demo map[string]any
-	for _, scope := range cassette.Scopes {
+	for _, scope := range fixture.Scopes {
 		for _, fact := range scope.Facts {
 			if fact.Kind == FactKindRecord {
 				demo = fact.Payload
@@ -331,7 +330,7 @@ func TestRecordPayloadKeysMatchTheDemoCassette(t *testing.T) {
 		}
 	}
 	if demo == nil {
-		t.Fatal("cassette holds no work_item.record")
+		t.Fatal("fixture holds no work_item.record")
 	}
 	result, _ := collectScenario(t, "basic")
 	var emitted map[string]any
@@ -343,18 +342,17 @@ func TestRecordPayloadKeysMatchTheDemoCassette(t *testing.T) {
 	}
 	for key := range demo {
 		if _, ok := emitted[key]; !ok {
-			t.Fatalf("emitted work_item.record dropped legacy demo cassette key %q", key)
+			t.Fatalf("emitted work_item.record dropped demo fixture key %q", key)
 		}
 	}
 }
 
-// TestFixtureClockStaysInsideTheInTreeStaleWindow fails with a pointer to the
-// fix before the goldens go stale. The in-tree collector decides whether a
-// collection window is stale against the real clock, so the recorded freshness
-// hints only match while every scenario's fixed clock is newer than
-// now-minus-lookback. The scenarios use a ten-year lookback; regenerate the
-// fixtures and goldens with a newer fixed clock before that window closes.
-func TestFixtureClockStaysInsideTheInTreeStaleWindow(t *testing.T) {
+// TestFixtureClockStaysInsideStaleWindow fails with a pointer to the fix
+// before the goldens age out. Recorded freshness hints only match while every
+// scenario's fixed clock stays newer than now-minus-lookback. The scenarios
+// use a ten-year lookback; regenerate the fixtures and goldens with a newer
+// fixed clock before that window closes.
+func TestFixtureClockStaysInsideStaleWindow(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range scenarioNames(t) {

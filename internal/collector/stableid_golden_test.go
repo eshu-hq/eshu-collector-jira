@@ -10,13 +10,9 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema/identity"
 )
 
-// Golden values were produced by the in-tree function facts.StableID in
-// eshu-hq/eshu (origin/main ce050339cf) with a throwaway generator test. A
-// mismatch means the shared function no longer keys facts the way the in-tree
-// collector does, which would re-key evidence at cutover.
-//
-// sharedStableIDGolden pins eshu-sdk's factschema/identity.StableID to the
-// in-tree digests, one case per block.
+// sharedStableIDGolden pins eshu-sdk's factschema/identity.StableID to
+// canonical recorded digests, one case per block, so stable fact keys never
+// drift across releases.
 var sharedStableIDGolden = []struct {
 	name     string
 	factType string

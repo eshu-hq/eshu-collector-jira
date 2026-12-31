@@ -106,7 +106,7 @@ func TestParseSettingsZeroLookbackSelectsDefault(t *testing.T) {
 		t.Fatalf("ParseSettings() error = %v", err)
 	}
 	if settings.Target.UpdatedLookback != 24*time.Hour {
-		t.Fatalf("UpdatedLookback = %s, want in-tree 24h default for zero", settings.Target.UpdatedLookback)
+		t.Fatalf("UpdatedLookback = %s, want 24h default for zero", settings.Target.UpdatedLookback)
 	}
 }
 
