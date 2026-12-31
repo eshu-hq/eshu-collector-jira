@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
+	"github.com/eshu-hq/eshu-sdk/collector/stdio"
 )
 
 const defaultUpdatedLookback = 24 * time.Hour
@@ -56,7 +57,7 @@ func configErrorf(format string, args ...any) error {
 // *json.SyntaxError or *json.UnmarshalTypeError without the message quoting
 // input.
 func decodeFailure(prefix string, err error) error {
-	return redactedError{msg: prefix + ": " + decodeReason(err), err: err}
+	return redactedError{msg: prefix + ": " + stdio.DecodeReason(err), err: err}
 }
 
 // redactedError carries a message that never quotes untrusted input and keeps
@@ -154,7 +155,7 @@ func ParseSettings(raw map[string]any, claimScopeID string, getenv func(string) 
 	decoder := json.NewDecoder(bytes.NewReader(encoded))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&cfg); err != nil {
-		return Settings{}, ConfigError{msg: "decode jira collector config: " + decodeReason(err), err: err}
+		return Settings{}, ConfigError{msg: "decode jira collector config: " + stdio.DecodeReason(err), err: err}
 	}
 	if cfg.AllowEmptySuccessor {
 		// Fail closed. Sending the attestation needs Generation.TrustedDeletion,
@@ -185,22 +186,6 @@ func ParseSettings(raw map[string]any, claimScopeID string, getenv func(string) 
 func stripHostScopeCursor(raw map[string]any) (map[string]any, string) {
 	_, _, stripped, reason := scopecursor.ExtractFromConfig(raw)
 	return stripped, reason
-}
-
-// decodeReason keeps a JSON decode failure to its reason without echoing
-// decoded values. An unknown key is reported without its name: the key comes
-// from the operator or the host and can be a pasted credential, and the
-// standard library's message would quote it.
-func decodeReason(err error) string {
-	var typeErr *json.UnmarshalTypeError
-	switch {
-	case errors.As(err, &typeErr):
-		return "field " + typeErr.Field + " has the wrong type"
-	case strings.HasPrefix(err.Error(), "json: unknown field"):
-		return "unknown field"
-	default:
-		return "malformed JSON"
-	}
 }
 
 func buildTarget(cfg activationConfig, claimScopeID string, getenv func(string) string) (TargetConfig, error) {

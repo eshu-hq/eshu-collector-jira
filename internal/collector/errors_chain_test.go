@@ -40,8 +40,17 @@ func TestParseSettingsDecodeErrorKeepsCause(t *testing.T) {
 	if !errors.As(err, &typeErr) {
 		t.Fatalf("errors.As(%v, *json.UnmarshalTypeError) = false, want the decoder cause", err)
 	}
-	if !strings.HasPrefix(err.Error(), "decode jira collector config: ") {
-		t.Fatalf("error = %q, want the decode prefix", err)
+	if err.Error() != "decode jira collector config: field has the wrong type" {
+		t.Fatalf("error = %q, want closed-set type reason", err.Error())
+	}
+	if strings.Contains(err.Error(), "limits") || strings.Contains(err.Error(), "oops") {
+		t.Fatalf("error = %q leaked field name or value", err.Error())
+	}
+	if got := decodeFailure("decode request", &json.UnmarshalTypeError{Value: "string", Field: "CANARY_SECRET_FIELD"}); got.Error() != "decode request: field has the wrong type" || strings.Contains(got.Error(), "CANARY_SECRET_FIELD") {
+		t.Fatalf("decodeFailure(UnmarshalTypeError) = %q, want closed-set type reason", got.Error())
+	}
+	if got := decodeFailure("decode request", errors.New("CANARY_RAW_ERR")); got.Error() != "decode request: malformed JSON" || strings.Contains(got.Error(), "CANARY_RAW_ERR") {
+		t.Fatalf("decodeFailure(raw error) = %q, want closed-set malformed JSON reason", got.Error())
 	}
 }
 
