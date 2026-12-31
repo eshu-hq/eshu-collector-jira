@@ -86,6 +86,7 @@ func referencePresent(ref Reference) bool {
 // sanitizeURL drops credentials, all query parameters, fragments, and
 // matrix/path parameters (";..."). A value that is not an absolute URL
 // sanitizes to the empty string.
+// Kept local instead of urlredact.SanitizeURL because Jira drops all query params, matrix params, and non-absolute URLs while reporting whether redaction occurred.
 func sanitizeURL(raw string) string {
 	sanitized, _ := sanitizeURLWithRedaction(raw)
 	return sanitized
