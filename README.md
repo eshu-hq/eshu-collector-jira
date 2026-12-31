@@ -151,8 +151,8 @@ for credential environment variable rules.
 
 These repositories are related references, not extra build dependencies beyond
 `go.mod` (see [configuration](docs/reference/configuration.md) for exact
-pins). This build uses `github.com/eshu-hq/eshu-sdk/collector` (`v0.6.0`),
-`github.com/eshu-hq/eshu-sdk/factschema` (`v0.2.0`),
+pins). This build uses `github.com/eshu-hq/eshu-sdk/collector` (`v0.6.1-0.20261231031356-9fb3a9305f32`),
+`github.com/eshu-hq/eshu-sdk/factschema` (`v0.4.0`),
 `github.com/eshu-hq/eshu-sdk/otel` (`v0.1.0`), and
 `github.com/eshu-hq/eshu-sdk/runtimecontract` (`v0.5.0`).
 
@@ -165,7 +165,12 @@ pins). This build uses `github.com/eshu-hq/eshu-sdk/collector` (`v0.6.0`),
 
 ## Development
 
-Run `make ci` to execute the same lint, test, and race checks that CI runs.
+Run `make ci` to execute the same lint, test, and race checks that CI runs, or
+verify the committed producer fixture directly with:
+
+```bash
+go test -v -count=1 -run TestProducerFixtureConformance ./...
+```
 
 ## Contributing, security, and license
 

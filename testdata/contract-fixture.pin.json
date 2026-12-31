@@ -1,0 +1,17 @@
+{
+  "schema_version": "eshu.collector.producer_fixture_pin.v1",
+  "fixture_path": "testdata/contract-fixture.json",
+  "sha256": "020e1dfc2e5669b497b4f5cac2a508a94ae6d493811877c07edffa36d3ba7015",
+  "fact_count": 26,
+  "fact_kinds": [
+    "work_item.external_link",
+    "work_item.field_metadata",
+    "work_item.issue_type_metadata",
+    "work_item.metadata_warning",
+    "work_item.project_metadata",
+    "work_item.record",
+    "work_item.status_metadata",
+    "work_item.transition",
+    "work_item.workflow_metadata"
+  ]
+}
