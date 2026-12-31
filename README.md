@@ -24,33 +24,32 @@ Text version: Jira Cloud site, then this collector, then the Eshu host
 process (it checks and stores the result), then Eshu core. The collector
 never talks to Eshu's database directly.
 
-## Is this the one you want?
+## When to use and when not to use
 
-Reach for it when Eshu needs current Jira issues, their change history,
-remote links, and basic site details for one Jira Cloud site, refreshed
-on a schedule Eshu controls.
+Use this collector when Eshu needs current Jira issues, change history,
+remote links, dev-status PR/commit links, and site metadata for a Jira Cloud
+site on a host-managed schedule.
 
-Skip it if you want to change anything in Jira, read more than one site
-from one setup (just run one setup per site), or use it as a general
-Jira API tool. It reads only what the fact list in
-[facts](docs/reference/facts.md) covers, and that's it.
+Do not use it to modify Jira, read multiple Jira sites from a single
+activation (configure one activation per site), or query arbitrary Jira APIs
+outside the nine fact kinds listed in [facts](docs/reference/facts.md).
 
 ## How Eshu runs it
 
-Eshu's component host starts the program for one claim (one job) at a time.
-It sends one bounded `collector-sdk/v1alpha1` request on stdin and reads
-one result back from stdout: `collector --sdk-stdio`.
-The collector gets no database, graph, queue, or lease handle of its own.
-The host builds the final fact envelope, checks the result, and owns
-claims and commits, so this program never stores anything itself.
+Eshu's component host starts the binary for one claim at a time. It sends one
+bounded `collector-sdk/v1alpha1` request on `stdin` and reads one result from
+`stdout` via `collector --sdk-stdio` (the `--sdk-stdio` flag defaults to
+`true`). The collector holds no database, graph, queue, or lease handle of
+its own; the host validates the result, builds the final fact envelope, and
+owns claims and commits.
 
 ## Quickstart
 
 Smoke-test the binary locally with the committed example request. The
 placeholder `base_url` in [request.example.json](request.example.json)
 points at `http://127.0.0.1:3100`; replace it with
-`https://<your-site>.atlassian.net` and set real credentials before
-expecting facts:
+`https://<your-site>.atlassian.net` and export real credentials to collect
+from a live site:
 
 ```bash
 export JIRA_EMAIL=bot@example.invalid
@@ -58,16 +57,40 @@ export JIRA_API_TOKEN=example-api-token
 go run ./cmd/collector --sdk-stdio < request.example.json > result.json
 ```
 
-One request goes in on stdin, one result comes out on stdout; that is
-the only serving mode. With the placeholder address the command still
-exits 0 with a bounded `retryable` result, which proves the request
-decodes and the config resolves. Without `JIRA_API_TOKEN` set it exits
-0 with a terminal `invalid_config` result instead. To enable one
-activation per site, copy [config.example.yaml](config.example.yaml),
+With the placeholder address the command exits 0 with a bounded `retryable`
+result, confirming request decoding and config resolution. Without
+`JIRA_API_TOKEN` set it exits 0 with a terminal `invalid_config` result.
+
+Stage the binary and stamped manifest into a shared extension directory
+(container seed mode; falls back to `COLLECTOR_IMAGE_REF` when `--image-ref`
+is omitted):
+
+```bash
+go run ./cmd/collector seed --dest /tmp/collector-seed --image-ref ghcr.io/eshu-hq/eshu-collector-jira@sha256:0000000000000000000000000000000000000000000000000000000000000000
+```
+
+To enable one activation per site, copy [config.example.yaml](config.example.yaml),
 record the grants in [grant.example.json](grant.example.json), then run
 `eshu component enable dev.eshu.collector.jira --instance jira-example --claims --config config.example.yaml`.
-See [getting started](docs/getting-started/README.md) for the full
-path and `make ci` below for the local checks.
+See [getting started](docs/getting-started/README.md) for the full setup path.
+
+## CLI flags and environment variables
+
+| Flag / subcommand | Default | Purpose |
+| --- | --- | --- |
+| `--sdk-stdio` | `true` | Read one `collector-sdk/v1alpha1` host request from `stdin` and write one result to `stdout`. |
+| `seed --dest <dir> [--image-ref <ref>]` | — | Copy the `collector` binary and stamp `manifest.yaml` into `--dest` (uses `COLLECTOR_IMAGE_REF` when `--image-ref` is omitted). |
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `JIRA_EMAIL` | unset | Atlassian account email for Basic auth (name configurable via `config.email_env`). |
+| `JIRA_API_TOKEN` | unset | Jira Cloud API or Bearer token (name configurable via `config.token_env`). |
+| `COLLECTOR_IMAGE_REF` | unset | Optional digest-pinned `name@sha256:<64 hex>` stamped by `collector seed` when `--image-ref` is omitted. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Optional OTLP collector endpoint for bounded trace export. |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc` | OTLP transport protocol (`grpc` or `http/protobuf`). |
+| `OTEL_EXPORTER_OTLP_INSECURE` | `false` | Set `true` to disable TLS for bare `host:port` OTLP endpoints. |
+| `TRACEPARENT` | unset | Fallback W3C `traceparent` header when `request.trace_context` is omitted. |
+| `TRACESTATE` | unset | Optional fallback W3C `tracestate` header paired with `TRACEPARENT`. |
 
 ## Authentication
 
@@ -107,43 +130,47 @@ for credential environment variable rules.
 
 ## Documentation
 
-| Page | What's in it |
+| Page | Summary |
 | --- | --- |
-| [Getting started](docs/getting-started/README.md) | The fastest honest path to a first successful claim |
+| [Getting started](docs/getting-started/README.md) | Step-by-step path to a first successful claim |
 | [Architecture](docs/architecture/README.md) | Claim lifecycle, auth flow, identity, grants, and boundaries |
-| [Configuration](docs/reference/configuration.md) | Every setting, credentials, limits, and identity on a switch |
-| [Facts](docs/reference/facts.md) | The fact kinds, schemas, and confidence, mirroring the manifest |
+| [Configuration](docs/reference/configuration.md) | Settings, credentials, limits, and scope identity rules |
+| [Facts](docs/reference/facts.md) | Fact kinds, schemas, and confidence matching the manifest |
 | [Telemetry](docs/reference/telemetry.md) | OTEL bootstrap, `eshu_dp_jira_collector_*` metrics, spans, canonical stderr logs, and privacy bounds |
 | [Change detection](docs/reference/change-detection.md) | How a claim ends `unchanged`, the JQL probe, and the six-hour full reconcile |
 | [Seed and enable](docs/guides/seed-and-enable.md) | Install the image into a component folder and enable an activation |
 | [Operate](docs/guides/operate.md) | Host signals, failure classes, troubleshooting, and day-to-day checks |
 | [Release](docs/guides/release.md) | Build, test, tag, and verify a published image |
-| [Example config](config.example.yaml) | A full activation config you can copy and adapt |
-| [Manifest](manifest.yaml) | Component identity, fact list, and the core version range |
-| [Grant requests](grant.example.json) | The nine producer grants this component asks core for |
-| [Example request](request.example.json) | A sanitized host request for the local smoke test |
-| [Contributing](CONTRIBUTING.md) | The local check to run before you push |
+| [Example config](config.example.yaml) | Full activation config template |
+| [Manifest](manifest.yaml) | Component identity, fact list, and compatible core version range |
+| [Grant requests](grant.example.json) | Producer grant requests for the nine Jira fact kinds |
+| [Example request](request.example.json) | Sanitized host request for local smoke tests |
+| [Contributing](CONTRIBUTING.md) | Local verification gates before pushing |
 
-## Related repos
+## Related repositories
 
-These are neighbours, not extra build dependencies beyond what's pinned
-in `go.mod` (see [configuration](docs/reference/configuration.md) for the exact
-pins). The SDK modules this build uses are
-`github.com/eshu-hq/eshu-sdk/collector` (`v0.6.0`),
-`github.com/eshu-hq/eshu-sdk/factschema` (`v0.2.0`),
+These repositories are related references, not extra build dependencies beyond
+`go.mod` (see [configuration](docs/reference/configuration.md) for exact
+pins). This build uses `github.com/eshu-hq/eshu-sdk/collector` (`v0.6.1-0.20261231031356-9fb3a9305f32`),
+`github.com/eshu-hq/eshu-sdk/factschema` (`v0.4.0`),
 `github.com/eshu-hq/eshu-sdk/otel` (`v0.1.0`), and
 `github.com/eshu-hq/eshu-sdk/runtimecontract` (`v0.5.0`).
 
-- [Eshu core](https://github.com/eshu-hq/eshu) runs this collector.
-- [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) holds the published collector
-  and factschema Go SDK modules.
-- [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) has deployment
-  examples. It's related reading only; nothing here depends on it.
+- [Eshu core](https://github.com/eshu-hq/eshu) hosts and validates this collector.
+- [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) publishes the collector,
+  factschema, otel, and runtimecontract Go SDK modules.
+- [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) provides deployment
+  examples.
 - [Eshu documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md), [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), and the [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md).
 
 ## Development
 
-Run `make ci` and you've run the same lint, test, and race checks CI runs.
+Run `make ci` to execute the same lint, test, and race checks that CI runs, or
+verify the committed producer fixture directly with:
+
+```bash
+go test -v -count=1 -run TestProducerFixtureConformance ./...
+```
 
 ## Contributing, security, and license
 

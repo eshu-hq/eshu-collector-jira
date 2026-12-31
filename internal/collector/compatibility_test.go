@@ -11,11 +11,10 @@ import (
 	"github.com/eshu-hq/eshu-sdk/collector/conformance"
 )
 
-// supportedCoreRange is the manifest compatibleCore this collector pins,
-// matching the sdk-compatibility row for SDK v0.3.0. The lower bound is the
-// first core that strictly decodes and bounds the host_scope_cursor wire
-// object (eshu-hq/eshu#13386), which this collector now honors and writes: a
-// pre-#13386 v0.1.0 core would reject the "cursor" result field.
+// supportedCoreRange is the manifest compatibleCore this collector pins.
+// The lower bound is the first core that strictly decodes and bounds the
+// host_scope_cursor wire object, which this collector honors and writes: a
+// pre-cursor v0.1.0 core would reject the "cursor" result field.
 const supportedCoreRange = ">=0.1.1 <0.2.0"
 
 // TestCompatibilityMatrixSupportedPair proves the pinned SDK v0.3.0 protocol
@@ -34,7 +33,7 @@ func TestCompatibilityMatrixSupportedPair(t *testing.T) {
 		t.Fatalf("pinned range %q must cover supported core 0.1.1", manifest.Spec.CompatibleCore)
 	}
 	if !hostRejectsCoreRange(manifest.Spec.CompatibleCore, "0.1.0") {
-		t.Fatalf("pinned range %q must reject the pre-#13386 core 0.1.0 (fail closed)", manifest.Spec.CompatibleCore)
+		t.Fatalf("pinned range %q must reject pre-cursor core 0.1.0 (fail closed)", manifest.Spec.CompatibleCore)
 	}
 	result, _ := collectScenario(t, "basic")
 	report := conformance.Run(conformanceRequest(manifest, result))

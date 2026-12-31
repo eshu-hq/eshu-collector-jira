@@ -6,10 +6,10 @@ metadata:
   publisher: eshu-hq
   version: 0.3.0
 spec:
-  # >=0.1.1 rejects the pre-#13386 v0.1.0 core, which cannot decode the
+  # >=0.1.1 rejects pre-cursor v0.1.0 core builds, which cannot decode the
   # host_scope_cursor config object or the result "cursor" field, so the host
   # fails closed instead of activating a collector it cannot talk to. It still
-  # admits a "dev" core build and the next tagged core, v0.1.1 and later.
+  # admits a "dev" core build and v0.1.1 and later.
   compatibleCore: ">=0.1.1 <0.2.0"
   componentType: collector
   collectorKinds:

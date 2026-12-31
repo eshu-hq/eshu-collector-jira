@@ -106,8 +106,7 @@ type Settings struct {
 	Limits ResourceUse
 }
 
-// activationConfig is the activation `config` map for one Jira target. The
-// field names mirror the in-tree collector's per-target JSON.
+// activationConfig is the activation `config` map for one Jira target.
 type activationConfig struct {
 	Provider                 string `json:"provider"`
 	ScopeID                  string `json:"scope_id"`

@@ -4,18 +4,14 @@
 # variables the worker process exports; their values never appear here, in
 # facts, in logs, or in statuses.
 #
-# Cutover identity. When this activation replaces the in-tree Jira collector,
-# these values must equal the in-tree ones, or every stable fact key changes:
-#   host.scope.id        = the in-tree target's scope_id
+# Scope identity. Keep these values stable across claims so stable fact keys
+# do not change:
+#   host.scope.id        = unique target scope_id (for example jira:site:<site>)
 #   host.scope.kind      = jira_site
-#   host.sourceSystem    = the in-tree source system (jira)
-# The activation instance id (--instance) must be a NEW id, different from the
-# in-tree collector instance id: a duplicate collector instance id is a
-# coordinator configuration error, and the coordinator does not start while the
-# duplicate exists. Only the payload's collector_instance_id changes; stable
-# keys do not.
-# The values below are placeholders. Read the real scope id and source system
-# from the live in-tree configuration; do not invent new ones.
+#   host.sourceSystem    = jira
+# Use a unique activation instance id (--instance) per site: a duplicate
+# collector instance id is a coordinator configuration error.
+# The values below are placeholders; replace them with your site's values.
 host:
   # Source system recorded on every fact. Match the claim the coordinator plans.
   sourceSystem: jira
