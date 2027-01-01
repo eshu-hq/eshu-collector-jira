@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -20,10 +21,20 @@ import (
 
 var digest64 = strings.Repeat("ab12", 16)
 
-// placeholderRef is the artifact image line value the repository manifest
-// carries.
-const placeholderRef = "ghcr.io/eshu-hq/eshu-collector-jira@sha256:" +
-	"0000000000000000000000000000000000000000000000000000000000000000"
+// manifestImageLine matches the artifact image line of the embedded manifest.
+var manifestImageLine = regexp.MustCompile(`(?m)^[ \t]*image:[ \t]*(\S+)[ \t]*$`)
+
+// embeddedImageRef returns the artifact image reference the embedded manifest
+// carries, whatever digest is committed, so stamping tests do not assume a
+// particular digest.
+func embeddedImageRef(t *testing.T) string {
+	t.Helper()
+	match := manifestImageLine.FindSubmatch(collector.ManifestYAML)
+	if match == nil {
+		t.Fatal("the embedded manifest has no artifact image line")
+	}
+	return string(match[1])
+}
 
 // hostileRefs must each exit non-zero and write nothing. They carry
 // characters that mean something to YAML, to a regexp replacement template, or
@@ -114,9 +125,9 @@ func TestSeedStampsValidRefsByteExactly(t *testing.T) {
 		"ghcr nested":        "ghcr.io/eshu-hq/eshu-collector-jira@sha256:" + digest64,
 		"separators":         "reg.example/a_b/c-d.e@sha256:" + digest64,
 	} {
-		want := bytes.Replace(collector.ManifestYAML, []byte(placeholderRef), []byte(ref), 1)
+		want := bytes.Replace(collector.ManifestYAML, []byte(embeddedImageRef(t)), []byte(ref), 1)
 		if bytes.Equal(want, collector.ManifestYAML) {
-			t.Fatal("the placeholder image line was not found in the embedded manifest")
+			t.Fatal("the artifact image line was not found in the embedded manifest")
 		}
 		for _, tc := range []struct{ via, flagRef, envRef string }{
 			{"flag", ref, ""},

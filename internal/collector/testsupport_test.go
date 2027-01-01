@@ -69,10 +69,11 @@ func collectScenario(t testing.TB, name string) (sdk.Result, *replayTransport) {
 	return handler.Handle(t.Context(), scenario.requestFor()), transport
 }
 
-// conformanceRequest builds the public fixture-mode conformance request for a
+// conformanceRequest builds the fixture-mode conformance request for a
 // manifest, supplying the published payload schema each declared
 // payloadSchemaRef names so payload shape is checked against the schemas the
-// core host validates with.
+// core host validates with, plus the host-authorized core fact context for the
+// core-owned work_item.* kinds.
 func conformanceRequest(manifest conformance.Manifest, results ...sdk.Result) conformance.Request {
 	schemas := map[string]json.RawMessage{}
 	for _, family := range manifest.Spec.EmittedFacts {
@@ -83,5 +84,37 @@ func conformanceRequest(manifest conformance.Manifest, results ...sdk.Result) co
 			schemas[family.PayloadSchemaRef] = raw
 		}
 	}
-	return conformance.Request{Manifest: manifest, Fixtures: results, Mode: conformance.ModeFixture, PayloadSchemas: schemas}
+	coreFacts, reserved := hostCoreFacts(manifest)
+	return conformance.Request{
+		Manifest:          manifest,
+		Fixtures:          results,
+		Mode:              conformance.ModeFixture,
+		PayloadSchemas:    schemas,
+		CoreFacts:         coreFacts,
+		ReservedFactKinds: reserved,
+	}
+}
+
+// hostCoreFacts returns the trusted core fact context the host supplies for
+// this component: every declared work_item.* kind is host-owned, authorized
+// for this collector kind at its declared schema versions, and consumed by the
+// core reducer phases in wantReducerPhases. Conformance then proves the
+// manifest's consumerContracts match those trusted phases exactly.
+func hostCoreFacts(manifest conformance.Manifest) (*conformance.CoreFactContext, []string) {
+	reserved := make([]string, 0, len(manifest.Spec.EmittedFacts))
+	auths := make([]conformance.CoreFactAuthorization, 0, len(manifest.Spec.EmittedFacts))
+	for _, family := range manifest.Spec.EmittedFacts {
+		reserved = append(reserved, family.Kind)
+		auths = append(auths, conformance.CoreFactAuthorization{
+			Kind:             family.Kind,
+			Emissions:        []conformance.CoreFactEmission{{CollectorKind: CollectorKind, SchemaVersions: family.SchemaVersions}},
+			ReducerPhases:    wantReducerPhases,
+			PayloadSchemaRef: family.PayloadSchemaRef,
+		})
+	}
+	return &conformance.CoreFactContext{
+		ComponentID:      manifest.Metadata.ID,
+		ComponentVersion: manifest.Metadata.Version,
+		Facts:            auths,
+	}, reserved
 }

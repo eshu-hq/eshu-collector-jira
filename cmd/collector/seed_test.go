@@ -149,8 +149,8 @@ func TestSeedStampsOnlyADigestPinnedImage(t *testing.T) {
 	if !bytes.Contains(got, []byte("image: "+goodImage+"\n")) {
 		t.Fatalf("stamped manifest lacks the image:\n%s", got)
 	}
-	if bytes.Contains(got, []byte("sha256:"+strings.Repeat("0", 64))) {
-		t.Fatal("the placeholder digest survived stamping")
+	if bytes.Contains(got, []byte(embeddedImageRef(t))) {
+		t.Fatal("the committed image reference survived stamping")
 	}
 	plain := filepath.Join(t.TempDir(), "plain")
 	if err := runSeed([]string{"--dest", plain}, &bytes.Buffer{}, noEnv); err != nil {
@@ -251,8 +251,8 @@ func TestSeedImageRefFlagWinsOverEnvironment(t *testing.T) {
 	if got, err := run(t, []string{"--image-ref", flagRef}, envRef); err != nil || !strings.Contains(got, flagRef) || strings.Contains(got, envRef) {
 		t.Fatalf("flag and env: err=%v, want the flag to win", err)
 	}
-	if got, err := run(t, nil, ""); err != nil || !strings.Contains(got, strings.Repeat("0", 64)) {
-		t.Fatalf("empty env: err=%v, want the repository placeholder unchanged", err)
+	if got, err := run(t, nil, ""); err != nil || !strings.Contains(got, embeddedImageRef(t)) {
+		t.Fatalf("empty env: err=%v, want the committed image reference unchanged", err)
 	}
 	if _, err := run(t, nil, "  "); err == nil {
 		t.Fatal("a blank but non-empty environment reference must fail, not be ignored")
