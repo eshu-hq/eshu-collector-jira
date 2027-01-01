@@ -4,7 +4,7 @@ metadata:
   id: dev.eshu.collector.jira
   name: Jira collector
   publisher: eshu-hq
-  version: 0.3.0
+  version: 0.3.1
 spec:
   # >=0.1.1 rejects pre-cursor v0.1.0 core builds, which cannot decode the
   # host_scope_cursor config object or the result "cursor" field, so the host
@@ -75,6 +75,15 @@ spec:
         - 1.0.0
       sourceConfidence:
         - reported
+  consumerContracts:
+    reducer:
+      # Derived from eshu-hq/eshu specs/fact-kind-registry.v1.yaml
+      # (families.work_item: work_item.record and work_item.external_link ->
+      # work_item_read_model; remaining work_item.* kinds ->
+      # incident_repository_correlation; Refs eshu-hq/eshu#13817).
+      phases:
+        - incident_repository_correlation
+        - work_item_read_model
   telemetry:
     # Live bounded OTEL metrics emitted under this prefix into
     # collector.Result.Telemetry (see docs/reference/telemetry.md).

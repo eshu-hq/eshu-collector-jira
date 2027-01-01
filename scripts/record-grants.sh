@@ -9,7 +9,7 @@
 set -euo pipefail
 : "${COMPONENT_HOME:?COMPONENT_HOME is not set: no grants recorded}"
 eshu="${ESHU:-eshu}"
-version="${1:-0.3.0}"
+version="${1:-0.3.1}"
 lifetime="${2:-720h}"
 for kind in \
   work_item.record work_item.transition work_item.external_link \

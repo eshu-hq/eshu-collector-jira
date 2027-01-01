@@ -10,7 +10,7 @@ stdout (`collector --sdk-stdio`). The host validates and commits;
 this program stores nothing and holds no database, graph, queue, or
 lease handle.
 
-This component is `dev.eshu.collector.jira`, version `0.3.0`, collector
+This component is `dev.eshu.collector.jira`, version `0.3.1`, collector
 kind `jira`. It declares support for Eshu core `>=0.1.1 <0.2.0` and
 speaks `collector-sdk/v1alpha1` over the process adapter. Check that
 range against your core version before enabling, because a mismatch
@@ -73,9 +73,9 @@ it sends `Authorization: Bearer <token>`. There is no OAuth flow.
   copied from core until a shared SDK helper is published. Tests pin it
   to the original behavior.
 - `manifest.yaml` is embedded into the binary and declares identity,
-  the fact list, and the core range. It keeps an all-zero placeholder
-  image digest on purpose; the deployed digest is stamped at seed
-  time (see [seed and enable](../guides/seed-and-enable.md)).
+  the fact list, the core range, and the reducer phases that consume
+  the facts. Its image digest can trail the running build, so the
+  deployed digest is stamped at seed time (see [seed and enable](../guides/seed-and-enable.md)).
 - Boundary tests fail the build if this repo ever imports Eshu core
   internals or another collector.
 

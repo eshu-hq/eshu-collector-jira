@@ -4,10 +4,9 @@
 #
 #   scripts/pin-digest.sh ghcr.io/eshu-hq/eshu-collector-jira:v0.1.0
 #
-# manifest.yaml keeps the all-zero placeholder digest permanently: it is
-# go:embed'ed into the binary, so a digest written into it would describe an
-# older build than the image that carries it. A deployment stamps the digest it
-# actually pulled when it seeds the component home:
+# manifest.yaml is go:embed'ed into the binary, so the digest committed in it
+# can describe an earlier build than the image that carries it. A deployment
+# stamps the digest it actually pulled when it seeds the component home:
 #
 #   collector seed --dest /component --image-ref <repo>@sha256:<digest>
 #   (or COLLECTOR_IMAGE_REF)

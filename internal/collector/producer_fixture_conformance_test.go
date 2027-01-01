@@ -94,11 +94,14 @@ func TestProducerFixtureConformance(t *testing.T) {
 		return res, nil
 	}
 
+	coreFacts, reserved := hostCoreFacts(manifest)
 	opts := conformance.VerifyProducerFixtureOptions{
 		ProducerFixtureOptions: conformance.ProducerFixtureOptions{
-			PayloadSchemas: schemas,
-			Contract:       &contract,
-			Manifest:       &manifest,
+			PayloadSchemas:    schemas,
+			Contract:          &contract,
+			Manifest:          &manifest,
+			CoreFacts:         coreFacts,
+			ReservedFactKinds: reserved,
 			HostRewrites: map[string]string{
 				srv.URL:                           "https://jira.example.test",
 				"fixture.invalid":                 "example.test",

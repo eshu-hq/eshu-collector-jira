@@ -69,10 +69,11 @@ func collectScenario(t testing.TB, name string) (sdk.Result, *replayTransport) {
 	return handler.Handle(t.Context(), scenario.requestFor()), transport
 }
 
-// conformanceRequest builds the public fixture-mode conformance request for a
+// conformanceRequest builds the fixture-mode conformance request for a
 // manifest, supplying the published payload schema each declared
 // payloadSchemaRef names so payload shape is checked against the schemas the
-// core host validates with.
+// core host validates with, plus the host-authorized core fact context for the
+// core-owned work_item.* kinds.
 func conformanceRequest(manifest conformance.Manifest, results ...sdk.Result) conformance.Request {
 	schemas := map[string]json.RawMessage{}
 	for _, family := range manifest.Spec.EmittedFacts {
@@ -83,5 +84,48 @@ func conformanceRequest(manifest conformance.Manifest, results ...sdk.Result) co
 			schemas[family.PayloadSchemaRef] = raw
 		}
 	}
-	return conformance.Request{Manifest: manifest, Fixtures: results, Mode: conformance.ModeFixture, PayloadSchemas: schemas}
+	coreFacts, reserved := hostCoreFacts(manifest)
+	return conformance.Request{
+		Manifest:          manifest,
+		Fixtures:          results,
+		Mode:              conformance.ModeFixture,
+		PayloadSchemas:    schemas,
+		CoreFacts:         coreFacts,
+		ReservedFactKinds: reserved,
+	}
+}
+
+// coreRegistryReducerPhase maps each work_item.* fact kind to its exact
+// reducer_domain from eshu-hq/eshu specs/fact-kind-registry.v1.yaml
+// (families.work_item; Refs eshu-hq/eshu#13817).
+func coreRegistryReducerPhase(kind string) string {
+	switch kind {
+	case "work_item.record", "work_item.external_link":
+		return "work_item_read_model"
+	default:
+		return "incident_repository_correlation"
+	}
+}
+
+// hostCoreFacts builds a test-local snapshot of core's fact-kind registry
+// (eshu-hq/eshu specs/fact-kind-registry.v1.yaml) for fixture-mode conformance.
+// Standalone collector repos do not import core directly; cross-repo
+// verification runs in core conformance against specs/fact-kind-registry.v1.yaml.
+func hostCoreFacts(manifest conformance.Manifest) (*conformance.CoreFactContext, []string) {
+	reserved := make([]string, 0, len(manifest.Spec.EmittedFacts))
+	auths := make([]conformance.CoreFactAuthorization, 0, len(manifest.Spec.EmittedFacts))
+	for _, family := range manifest.Spec.EmittedFacts {
+		reserved = append(reserved, family.Kind)
+		auths = append(auths, conformance.CoreFactAuthorization{
+			Kind:             family.Kind,
+			Emissions:        []conformance.CoreFactEmission{{CollectorKind: CollectorKind, SchemaVersions: family.SchemaVersions}},
+			ReducerPhases:    []string{coreRegistryReducerPhase(family.Kind)},
+			PayloadSchemaRef: family.PayloadSchemaRef,
+		})
+	}
+	return &conformance.CoreFactContext{
+		ComponentID:      manifest.Metadata.ID,
+		ComponentVersion: manifest.Metadata.Version,
+		Facts:            auths,
+	}, reserved
 }

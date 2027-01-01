@@ -17,8 +17,8 @@ That writes `/component/collector` (mode 0755) and
 `/component/manifest.yaml`. `--image-ref` (or the `COLLECTOR_IMAGE_REF`
 environment variable; the flag wins) stamps the exact deployed image
 reference into the manifest, because an image can't contain its own
-digest. The manifest in this repo keeps an all-zero placeholder digest
-on purpose. A bad image reference fails before any file is written,
+digest. The digest committed in this repo's manifest can trail the
+image you run. A bad image reference fails before any file is written,
 and the error never echoes the value. `scripts/pin-digest.sh <repo:tag>`
 only prints the `repo@sha256:...` reference of a pushed image; it
 edits nothing.
