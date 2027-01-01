@@ -95,11 +95,22 @@ func conformanceRequest(manifest conformance.Manifest, results ...sdk.Result) co
 	}
 }
 
-// hostCoreFacts returns the trusted core fact context the host supplies for
-// this component: every declared work_item.* kind is host-owned, authorized
-// for this collector kind at its declared schema versions, and consumed by the
-// core reducer phases in wantReducerPhases. Conformance then proves the
-// manifest's consumerContracts match those trusted phases exactly.
+// coreRegistryReducerPhase maps each work_item.* fact kind to its exact
+// reducer_domain from eshu-hq/eshu specs/fact-kind-registry.v1.yaml
+// (families.work_item; Refs eshu-hq/eshu#13817).
+func coreRegistryReducerPhase(kind string) string {
+	switch kind {
+	case "work_item.record", "work_item.external_link":
+		return "work_item_read_model"
+	default:
+		return "incident_repository_correlation"
+	}
+}
+
+// hostCoreFacts builds a test-local snapshot of core's fact-kind registry
+// (eshu-hq/eshu specs/fact-kind-registry.v1.yaml) for fixture-mode conformance.
+// Standalone collector repos do not import core directly; cross-repo
+// verification runs in core conformance against specs/fact-kind-registry.v1.yaml.
 func hostCoreFacts(manifest conformance.Manifest) (*conformance.CoreFactContext, []string) {
 	reserved := make([]string, 0, len(manifest.Spec.EmittedFacts))
 	auths := make([]conformance.CoreFactAuthorization, 0, len(manifest.Spec.EmittedFacts))
@@ -108,7 +119,7 @@ func hostCoreFacts(manifest conformance.Manifest) (*conformance.CoreFactContext,
 		auths = append(auths, conformance.CoreFactAuthorization{
 			Kind:             family.Kind,
 			Emissions:        []conformance.CoreFactEmission{{CollectorKind: CollectorKind, SchemaVersions: family.SchemaVersions}},
-			ReducerPhases:    wantReducerPhases,
+			ReducerPhases:    []string{coreRegistryReducerPhase(family.Kind)},
 			PayloadSchemaRef: family.PayloadSchemaRef,
 		})
 	}

@@ -77,6 +77,10 @@ spec:
         - reported
   consumerContracts:
     reducer:
+      # Derived from eshu-hq/eshu specs/fact-kind-registry.v1.yaml
+      # (families.work_item: work_item.record and work_item.external_link ->
+      # work_item_read_model; remaining work_item.* kinds ->
+      # incident_repository_correlation; Refs eshu-hq/eshu#13817).
       phases:
         - incident_repository_correlation
         - work_item_read_model
