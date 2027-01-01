@@ -19,7 +19,7 @@ spec:
     adapter: process
   artifacts:
     - platform: linux/amd64
-      image: ghcr.io/eshu-hq/eshu-collector-jira@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: ghcr.io/eshu-hq/eshu-collector-jira@sha256:5a27c0ac3c7e309a13a9e0a0620551525723d48ff6d8bdc5d82172f5e244ed20
   emittedFacts:
     - kind: work_item.record
       payloadSchemaRef: work_item.record
